@@ -12,7 +12,7 @@ const PAL = {
 const FRAME_W = 0.68;          // frame width (board squares are 1 unit)
 const FRAME_TOP = 0.045;       // frame top height above the playing surface
 const FRAME_BOTTOM = -0.40;
-const ELEVATION = THREE.MathUtils.degToRad(60);   // camera angle above the horizon
+const ELEVATION = THREE.MathUtils.degToRad(54);   // camera angle above the horizon
 const CAM_DIST = 21;           // fixed camera distance → constant perspective at any aspect
 const MARGIN = 0.035;          // fraction of the viewport kept free around the board
 const MAX_ZOOM = 3;            // pinch / wheel / button zoom limit
@@ -20,9 +20,12 @@ const RAISE = 0.15;            // selected piece lift
 const MAX_PIXELS = 3.6e6;      // cap on drawing-buffer pixels (w*h*dpr^2)
 const KNIGHT_YAW = { w: THREE.MathUtils.degToRad(160), b: THREE.MathUtils.degToRad(-20) };
 // Fresnel edge per side: ivory gets a soft ink outline, ebony a warm rim (readability)
-const RIM = { w: { color: '#3b2a1d', strength: 0.55, power: 2.2 }, b: { color: '#b08458', strength: 0.32, power: 2.6 } };
+const RIM = { w: { color: '#3b2a1d', strength: 0.62, power: 2.2 }, b: { color: '#c09462', strength: 0.44, power: 2.4 } };
 
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+// Gilded details (king's cross, queen's pearls, bishop's tip): one glance tells the pieces apart
+const ACCENT = { w: '#c08a1e', b: '#e6b54a' };
+
+const easeInOutCubic =(t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 const easeInCubic = (t) => t * t * t;
 const easeOutBack = (t) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
@@ -1240,8 +1243,15 @@ function withRim(mat, side) {
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uRimColor = { value: color };
     sh.uniforms.uRim = { value: new THREE.Vector2(r.strength, r.power) };
+    sh.uniforms.uAccent = { value: new THREE.Color(ACCENT[side]) };
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform vec2 uRim;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRimColor;\nuniform vec2 uRim;\nuniform vec3 uAccent;')
+      // gilded details: vertices flagged with a pure red vertex colour (see pieces3d.js)
+      .replace('#include <color_fragment>',
+        '#ifdef USE_COLOR\n' +
+        'float sumiAcc = step(0.2, vColor.r - vColor.b);\n' +
+        'diffuseColor.rgb = mix(diffuseColor.rgb * vColor.rgb, uAccent * vColor.r, sumiAcc);\n' +
+        '#endif')
       .replace('#include <opaque_fragment>',
         'float rimF = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRim.y);\n' +
         'outgoingLight = mix(outgoingLight, uRimColor, uRim.x * rimF);\n#include <opaque_fragment>');

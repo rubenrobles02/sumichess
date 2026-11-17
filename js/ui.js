@@ -233,7 +233,7 @@ export function pickPromotion(color) {
   });
 }
 
-/** Game menu. handlers: {onSound, onFlip, onLeave}. Returns the sheet handle with refresh(st, soundOn). */
+/** Game menu. handlers: {onSound, onFlip, onLeave, onView, view() → '2d' | '3d'}. Returns the sheet handle with refresh(st, soundOn). */
 export function menu(st, soundOn, handlers) {
   const body = document.createElement('div');
   let h = null;
@@ -241,6 +241,7 @@ export function menu(st, soundOn, handlers) {
     body.innerHTML = `
       <div class="menu-list">
         <button class="menu-row" data-m="sound"><svg class="ico"><use href="${on ? '#i-sound' : '#i-mute'}"/></svg>Sonido<span class="state">${on ? 'Activado' : 'Apagado'}</span></button>
+        <button class="menu-row" data-m="view"><svg class="ico"><use href="#i-board"/></svg>Tablero<span class="state">${handlers.view() === '2d' ? 'En 2D' : 'En 3D'}</span></button>
         <button class="menu-row" data-m="flip"><svg class="ico"><use href="#i-flip"/></svg>Girar el tablero</button>
         <button class="menu-row danger" data-m="leave"><svg class="ico"><use href="#i-exit"/></svg>Salir de la partida</button>
       </div>
@@ -254,6 +255,7 @@ export function menu(st, soundOn, handlers) {
     if (!b) return;
     const m = b.dataset.m;
     if (m === 'sound') handlers.onSound();
+    else if (m === 'view') { h.close('action'); handlers.onView(); }
     else if (m === 'flip') { h.close('action'); handlers.onFlip(); }
     else if (m === 'leave') { h.close('action'); handlers.onLeave(); }
   });

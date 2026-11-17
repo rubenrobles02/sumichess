@@ -11,13 +11,13 @@ const store = {
   set(k, v) { try { if (LS) LS.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
   del(k) { try { if (LS) LS.removeItem(k); } catch { /* ignore */ } },
 };
-const K = { setupAI: 'sumichess.setup.ai', setupOnline: 'sumichess.setup.online', name: 'sumichess.name', save: 'sumichess.save', online: 'sumichess.online' };
+const K = { setupAI: 'sumichess.setup.ai', setupOnline: 'sumichess.setup.online', name: 'sumichess.name', view: 'sumichess.view', save: 'sumichess.save', online: 'sumichess.online' };
 const DEFAULTS = { level: 1, turnSec: 0, gameMin: 0, color: 'w' };
 const CODE_RE = /^[2-9A-HJKMNP-Z]{5}$/;
 const normCode = (s) => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 
 let ctrl = null, ctrlP = null;
-let board = null, boardP = null, boardModP = null;
+let board = null, boardP = null, boardModP = null, boardKind = null;
 let net = null, netModP = null, netOnline = navigator.onLine !== false;
 let cur = { s: 'home', d: 0 };
 let setupMode = 'ai';
@@ -37,7 +37,7 @@ function getCtrl() {
         getAI: () => import('./ai.js').then((m) => new m.ChessAI()),
       });
       wireCtrl(ctrl);
-      if (DEBUG) window.__sumi = { ctrl, get board() { return board; } };
+      if (DEBUG) window.__sumi = { ctrl, get board() { return board; }, get view() { return currentView(); }, setView };
       return ctrl;
     });
     ctrlP.catch(() => { ctrlP = null; });
@@ -55,42 +55,81 @@ function preloadBoard() {
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
+// --- Board view: 3D or 2D. A preference of this device only (each online player picks their own).
+let viewOverride = params.get('board') === '2d' ? '2d' : null;   // ?board=2d forces the 2D board until changed
+const viewPref = () => viewOverride || (store.get(K.view) === '2d' ? '2d' : '3d');
+const currentView = () => (board ? boardKind : viewPref());
+
+async function createBoard(el, want) {
+  if (want === '3d') {
+    let b = null;
+    try {
+      const mod = await withTimeout(preloadBoard(), 20000);
+      b = new mod.Board3D(el, { orientation: 'w' });
+      await withTimeout(b.ready, 12000);
+      return { b, kind: '3d' };
+    } catch (err) {
+      console.warn('[app] 3D board unavailable, using the 2D board', err);
+      try { if (b) b.dispose(); } catch { /* ignore */ }
+      el.innerHTML = '';
+    }
+  }
+  const { Board2D } = await import('./app-board2d.js');
+  return { b: new Board2D(el, { orientation: 'w' }), kind: '2d' };
+}
+
 function ensureBoard() {
   if (board) return Promise.resolve(board);
   if (boardP) return boardP;
   boardP = (async () => {
-    const el = $('#board');
     const slow = setTimeout(() => ui.boardLoader(true), 150);
-    let b = null;
-    try {
-      if (params.get('board') === '2d') throw new Error('flat board requested');
-      const mod = await withTimeout(preloadBoard(), 20000);
-      b = new mod.Board3D(el, { orientation: 'w' });
-      await withTimeout(b.ready, 12000);
-    } catch (err) {
-      console.warn('[app] 3D board unavailable, using the flat board', err);
-      try { if (b) b.dispose(); } catch { /* ignore */ }
-      el.innerHTML = '';
-      const { Board2D } = await import('./app-board2d.js');
-      b = new Board2D(el, { orientation: 'w' });
-    } finally {
+    let made;
+    try { made = await createBoard($('#board'), viewPref()); } finally {
       clearTimeout(slow);
       ui.boardLoader(false);
     }
+    const b = made.b;
     board = b;
-    // Zoom buttons (the 3D board also zooms with a pinch or the mouse wheel; the flat one can't).
-    if (typeof b.zoomBy === 'function') {
+    boardKind = made.kind;
+    // Zoom buttons (the 3D board also zooms with a pinch or the mouse wheel; the 2D one already fills the screen).
+    const zoomable = typeof b.zoomBy === 'function';
+    if (zoomable) {
       const zin = $('#zoom-in'), zout = $('#zoom-out');
+      zout.disabled = true; zin.disabled = false;
       b.onZoomChange = (z) => { zout.disabled = z <= 1.001; zin.disabled = z >= 2.99; };
       zin.onclick = () => b.zoomBy(1.5);
       zout.onclick = () => b.zoomBy(1 / 1.5);
-      $('#zoom-ctl').hidden = false;
     }
+    $('#zoom-ctl').hidden = !zoomable;
     board.setPaused(document.hidden || cur.s !== 'game');
     return board;
   })();
   boardP.catch(() => { boardP = null; });
   return boardP;
+}
+
+/** Remember the chosen view and, if a board is already built, swap it in place (also mid-game). */
+let viewJob = Promise.resolve();
+function setView(v) {
+  v = v === '2d' ? '2d' : '3d';
+  viewOverride = null;
+  store.set(K.view, v);
+  for (const b of document.querySelectorAll('.opts[data-key="view"] .opt')) b.setAttribute('aria-checked', String(b.dataset.val === v));
+  viewJob = viewJob.then(async () => {
+    if (!board && !boardP) return;                 // no board yet: the next game builds the right one
+    try { await boardP; } catch { /* ignore */ }
+    if (!board || boardKind === viewPref()) return;
+    const old = board;
+    board = null; boardP = null; boardKind = null;
+    if (ctrl) ctrl.attachBoard(null);
+    try { old.dispose(); } catch (err) { console.warn(err); }
+    $('#board').innerHTML = '';
+    $('#zoom-ctl').hidden = true;
+    const b = await ensureBoard();
+    if (ctrl) ctrl.attachBoard(b);
+    if (viewPref() === '3d' && boardKind !== '3d') ui.toast('El tablero 3D no está disponible en este dispositivo.');
+  }).catch((err) => console.error('[app] cannot switch the board', err));
+  return viewJob;
 }
 
 function loadNet() {
@@ -164,7 +203,7 @@ function refreshHome() {
 function openSetup(mode) {
   setupMode = mode;
   const s = { ...DEFAULTS, ...(store.get(mode === 'ai' ? K.setupAI : K.setupOnline) || {}) };
-  ui.fillSetup(mode, s);
+  ui.fillSetup(mode, { ...s, view: viewPref() });
   go('setup');
 }
 
@@ -312,7 +351,7 @@ function newGameFromOver() {
   if (ctrl) ctrl.leave();
   lastState = null;
   setupMode = 'ai';
-  ui.fillSetup('ai', { ...DEFAULTS, ...(store.get(K.setupAI) || {}) });
+  ui.fillSetup('ai', { ...DEFAULTS, ...(store.get(K.setupAI) || {}), view: viewPref() });
   go('setup', { replace: true });
 }
 
@@ -366,6 +405,8 @@ function openMenu() {
   menuSheet = ui.menu(ctrl.state(), !sound.muted, {
     onSound: () => { const on = sound.toggle(); ui.setSoundButtons(on); if (menuSheet) menuSheet.refresh(ctrl.state(), on); },
     onFlip: () => ctrl.flip(),
+    view: currentView,
+    onView: () => { menuSheet = null; setView(currentView() === '2d' ? '3d' : '2d'); },
     onLeave: () => { menuSheet = null; if (ctrl.result) { leaveGame(); goHome(); } else confirmLeave(); },
   });
   const close = menuSheet.close;
@@ -638,7 +679,11 @@ const ACTIONS = {
 
 document.addEventListener('click', (e) => {
   const opt = e.target.closest('.opts .opt');
-  if (opt) { ui.pickOpt(opt, setupMode); return; }
+  if (opt) {
+    ui.pickOpt(opt, setupMode);
+    if (opt.closest('.opts').dataset.key === 'view') setView(opt.dataset.val);
+    return;
+  }
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACTIONS[el.dataset.act];
@@ -747,7 +792,8 @@ function boot() {
     joinRoom(sala);
   }
   const idle = window.requestIdleCallback || ((f) => setTimeout(f, 400));
-  idle(() => { preloadBoard().catch(() => {}); getCtrl().catch(() => {}); }, { timeout: 2500 });
+  // warm up what the next game needs (the 3D engine is not downloaded for players who chose 2D)
+  idle(() => { (viewPref() === '3d' ? preloadBoard() : import('./app-board2d.js')).catch(() => {}); getCtrl().catch(() => {}); }, { timeout: 2500 });
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     try { navigator.serviceWorker.register('./sw.js').catch(() => {}); } catch { /* ignore */ }
   }

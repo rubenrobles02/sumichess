@@ -37,6 +37,7 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h3.5"/></symbol>
     <symbol id="i-flip" viewBox="0 0 24 24"><path d="M8 20V4M8 4L4.5 7.5M8 4l3.5 3.5M16 4v16M16 20l-3.5-3.5M16 20l3.5-3.5"/></symbol>
     <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-board" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M10.5 7.8v5.4M7.8 10.5h5.4"/></symbol>
     <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.8 10.5h5.4"/></symbol>
     <symbol id="i-list"viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
@@ -127,6 +128,14 @@
           <button class="opt" role="radio" data-val="b"><span class="disc b" aria-hidden="true"></span>Negras</button>
           <button class="opt" role="radio" data-val="random">Al azar</button>
         </div>
+      </div>
+      <div class="field" role="radiogroup" aria-labelledby="lbl-view">
+        <h3 class="label" id="lbl-view">Tablero</h3>
+        <div class="opts opts-2" data-key="view">
+          <button class="opt" role="radio" data-val="3d">En 3D</button>
+          <button class="opt" role="radio" data-val="2d">En 2D</button>
+        </div>
+        <p class="help" id="view-help">Solo cambia cómo lo ves tú. Puedes cambiarlo durante la partida, en Menú.</p>
       </div>
     </div>
     <div class="dock"><button class="btn btn-primary btn-go" data-act="setup-go" id="setup-go">Empezar partida</button></div>

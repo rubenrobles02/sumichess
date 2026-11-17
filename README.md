@@ -8,6 +8,10 @@ y sin cuentas.
 ## Qué incluye
 
 - Tablero 3D (Three.js) con piezas y texturas generadas por código: no descarga modelos ni imágenes.
+  Las piezas llevan detalles dorados (cruz del rey, perlas de la dama, punta del alfil) para
+  distinguirlas de un vistazo, y se puede hacer zoom.
+- Tablero 2D clásico con las figuras de los diagramas de ajedrez. Cada jugador elige 2D o 3D al
+  preparar la partida y puede cambiarlo en cualquier momento desde el menú.
 - Reglas completas: enroque, captura al paso, coronación, jaque mate, ahogado, triple repetición,
   regla de los 50 movimientos, material insuficiente, tablas por acuerdo, abandono y revancha.
 - Contra la máquina con 3 niveles (Fácil, Medio, Difícil). El nivel cambia la fuerza de la
@@ -37,3 +41,8 @@ node --test tests/app.test.mjs   # flujo de partida
 ```
 
 Cada push a `main` se publica en GitHub Pages con `.github/workflows/pages.yml`.
+
+## Créditos
+
+Las figuras del tablero 2D son el juego "cburnett" de Colin M.L. Burnett (Wikimedia Commons),
+usadas bajo licencia BSD. Ver `vendor/pieces/LICENSE.txt`.
