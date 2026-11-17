@@ -27,6 +27,10 @@ export function settingsSummary(s) {
   return `Nivel ${LEVEL[s.level] || 'Fácil'}, ${parts.length ? parts.join(' y ') : 'sin límite de tiempo'}.`;
 }
 
+export function hostColorText(c) {
+  return c === 'w' ? 'Tú llevas las blancas.' : c === 'b' ? 'Tú llevas las negras.' : 'Los colores se sortean.';
+}
+
 // --- Screens
 export function show(name) {
   for (const s of document.querySelectorAll('.screen')) s.hidden = s.dataset.screen !== name;
@@ -63,7 +67,7 @@ const LEVEL_HELP = {
 export function fillSetup(mode, s) {
   $('#setup-title').textContent = mode === 'ai' ? 'Contra la máquina' : 'Reglas de la sala';
   $('#setup-lead').hidden = mode === 'ai';
-  $('#field-color').hidden = mode !== 'ai';
+  $('#lbl-color').textContent = mode === 'ai' ? 'Tus piezas' : 'Tus piezas (tu amigo lleva las otras)';
   $('#setup-go').textContent = mode === 'ai' ? 'Empezar partida' : 'Crear la sala';
   for (const group of document.querySelectorAll('.setup .opts')) {
     const v = String(s[group.dataset.key]);
@@ -355,6 +359,7 @@ export function renderGame(st) {
   setBtn('a-resign', { show: !over, disabled: !st.active });
   setBtn('a-result', { show: over });
   const online = st.mode === 'online';
+  setBtn('a-chat', { show: online, badge: chatUnread ? (chatUnread > 9 ? '9+' : chatUnread) : null });
   setBtn('a-rematch', {
     show: over,
     disabled: online && (st.peerLeft || !st.peerPresent || st.rematch.me),
@@ -446,6 +451,105 @@ export function overlay(o) {
     b.addEventListener('click', a.onClick);
     box.appendChild(b);
   }
+}
+
+// --- Chat
+export const CHAT_EMOTES = ['👍', '👏', '😄', '😮', '😅', '🤔', '😎', '🙏', '🔥', '😢'];
+export const CHAT_PHRASES = [
+  '¡Hola!', '¡Buena suerte!', '¡Buena jugada!', '¡Uf, qué difícil!', 'Déjame pensar…', '¡Ups!',
+  '¡Jaque!', 'No me lo esperaba', '¡Bien jugado!', '¡Buena partida!', '¡Gracias!', '¿Revancha?',
+];
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f|\s)+$/u;
+export const isEmote = (t) => EMOJI_ONLY.test(t) && [...t.replace(/\s/g, '')].length <= 8;
+
+let chatUnread = 0;
+export function setChatUnread(n) {
+  chatUnread = n;
+  const bd = document.querySelector('#a-chat .badge');
+  if (bd) { bd.hidden = !n; bd.textContent = n > 9 ? '9+' : String(n); }
+}
+
+const bubbleTimers = {};
+/** Speech bubble on the board: who = 'me' | 'opp'. */
+export function chatBubble(who, text) {
+  const el = $(`#bubble-${who}`);
+  if (!el) return;
+  clearTimeout(bubbleTimers[who]);
+  el.textContent = text;
+  el.classList.toggle('emote', isEmote(text));
+  el.hidden = false;
+  el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  bubbleTimers[who] = setTimeout(() => { el.hidden = true; }, Math.min(7000, 3200 + text.length * 45));
+}
+export function hideBubbles() {
+  for (const who of ['me', 'opp']) { clearTimeout(bubbleTimers[who]); const el = $(`#bubble-${who}`); if (el) el.hidden = true; }
+}
+
+function chatLineEl(e, opp) {
+  const li = document.createElement('li');
+  li.className = `chat-line ${e.mine ? 'mine' : 'theirs'}${isEmote(e.text) ? ' emote' : ''}`;
+  const who = document.createElement('span');
+  who.className = 'chat-who';
+  who.textContent = e.mine ? 'Tú' : opp;
+  const t = document.createElement('span');
+  t.className = 'chat-text';
+  t.textContent = e.text;
+  li.append(who, t);
+  return li;
+}
+
+/** Chat sheet. log: [{mine, text}], onSend(text) → bool. Returns the sheet handle with add(entry). */
+export function chatSheet({ log, opp, onSend, maxLen = 140 }) {
+  const body = document.createElement('div');
+  body.className = 'chat';
+  const list = document.createElement('ol');
+  list.className = 'chat-log';
+  const empty = document.createElement('p');
+  empty.className = 'chat-empty';
+  empty.textContent = `Saluda a ${opp} o elige una frase rápida.`;
+  const emotes = document.createElement('div');
+  emotes.className = 'chat-emotes';
+  for (const em of CHAT_EMOTES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.quick = em; b.textContent = em;
+    b.setAttribute('aria-label', `Enviar ${em}`);
+    emotes.appendChild(b);
+  }
+  const phrases = document.createElement('div');
+  phrases.className = 'chat-phrases';
+  for (const ph of CHAT_PHRASES) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.quick = ph; b.textContent = ph;
+    phrases.appendChild(b);
+  }
+  const form = document.createElement('form');
+  form.className = 'chat-form';
+  form.autocomplete = 'off';
+  form.innerHTML = `<input class="text-input chat-input" type="text" maxlength="${maxLen}" enterkeyhint="send" placeholder="Escribe un mensaje…" aria-label="Mensaje">
+    <button class="chat-send" type="submit" aria-label="Enviar"><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg></button>`;
+  const input = form.querySelector('input');
+  body.append(list, empty, emotes, phrases, form);
+
+  const scroll = () => { list.scrollTop = list.scrollHeight; };
+  const refreshEmpty = () => { empty.hidden = list.children.length > 0; list.hidden = !list.children.length; };
+  for (const e of log) list.appendChild(chatLineEl(e, opp));
+  refreshEmpty();
+
+  let h = null;
+  body.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-quick]');
+    if (!b) return;
+    if (onSend(b.dataset.quick)) h.close('action');
+  });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (onSend(input.value)) input.value = '';
+    input.focus();
+  });
+  h = sheet({ title: `Chat con ${opp}`, body, cls: 'chat-sheet', actions: [{ label: 'Volver a la partida', kind: 'quiet' }] });
+  h.add = (e) => { list.appendChild(chatLineEl(e, opp)); refreshEmpty(); scroll(); };
+  requestAnimationFrame(scroll);
+  return h;
 }
 
 // --- Words

@@ -40,6 +40,8 @@
     <symbol id="i-board" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/></symbol>
     <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M10.5 7.8v5.4M7.8 10.5h5.4"/></symbol>
     <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.8 10.5h5.4"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10.5H11l-4.5 3.5V16H4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-7-6 15-2.5-6.5z"/><path d="M11.5 13.5L20 5"/></symbol>
     <symbol id="i-list"viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
   </defs>
 </svg>
@@ -197,6 +199,8 @@
         <svg class="ink-spin" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20"/></svg>
         <p>Preparando el tablero…</p>
       </div>
+      <div class="bubble opp" id="bubble-opp" aria-live="polite" hidden></div>
+      <div class="bubble me" id="bubble-me" hidden></div>
       <div class="board-ctl">
         <button type="button" class="view-btn" id="view-btn" hidden></button>
         <div class="zoom-ctl" id="zoom-ctl" hidden>
@@ -225,6 +229,7 @@
       <button class="act" data-act="resign" id="a-resign"><svg class="ico"><use href="#i-flag"/></svg><span>Rendirse</span></button>
       <button class="act" data-act="result" id="a-result" hidden><svg class="ico"><use href="#i-result"/></svg><span>Resultado</span></button>
       <button class="act act-gold" data-act="rematch" id="a-rematch" hidden><svg class="ico"><use href="#i-again"/></svg><span>Revancha</span></button>
+      <button class="act" data-act="chat" id="a-chat" hidden><svg class="ico"><use href="#i-chat"/></svg><span>Chat</span><b class="badge" hidden></b></button>
       <button class="act" data-act="menu" id="a-menu"><svg class="ico"><use href="#i-menu"/></svg><span>Menú</span></button>
     </nav>
     <div class="overlay" id="reconnect" role="alertdialog" aria-live="assertive" hidden>

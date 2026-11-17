@@ -67,7 +67,7 @@ function setup({ ai = fakeAI(), storage = memStorage(), random = seeded() } = {}
   const board = fakeBoard();
   ctrl.attachBoard(board);
   const ev = [];
-  for (const e of ['started', 'over', 'notice', 'draw-offer', 'draw-answer', 'draw-cancel', 'rematch-offer', 'peer', 'peer-long-away', 'peer-left', 'promote', 'resumed']) {
+  for (const e of ['started', 'over', 'notice', 'draw-offer', 'draw-answer', 'draw-cancel', 'rematch-offer', 'peer', 'peer-long-away', 'peer-left', 'promote', 'resumed', 'chat']) {
     ctrl.on(e, (p) => ev.push([e, p]));
   }
   const events = (name) => ev.filter((x) => x[0] === name).map((x) => x[1]);
@@ -442,6 +442,66 @@ test('online: start, moves, draw offer/decline/accept, rematch swaps colours', a
   assert.equal(A.ctrl.myColor, hostColor === 'w' ? 'b' : 'w');
   assert.equal(A.ctrl.gameId, B.ctrl.gameId);
   assert.equal(A.ctrl.moves.length, 0);
+});
+
+test('online: the host picks their colour (white, black or random)', async () => {
+  for (const [color, expect] of [['w', 'w'], ['b', 'b']]) {
+    const pair = netPair();
+    const A = setup(), B = setup();
+    A.ctrl.startOnline(pair.a, { role: 'host', settings: { level: 1, color } });
+    B.ctrl.startOnline(pair.b, { role: 'guest' });
+    pair.connect();
+    await flush();
+    assert.equal(A.ctrl.myColor, expect);
+    assert.equal(B.ctrl.myColor, expect === 'w' ? 'b' : 'w');
+  }
+  const seen = new Set();
+  for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+    const pair = netPair();
+    const A = setup({ random: seeded(seed) }), B = setup();
+    A.ctrl.startOnline(pair.a, { role: 'host', settings: { color: 'random' } });
+    B.ctrl.startOnline(pair.b, { role: 'guest' });
+    pair.connect();
+    await flush();
+    seen.add(A.ctrl.myColor);
+  }
+  assert.equal(seen.size, 2, 'random gives both colours');
+});
+
+test('online: chat lines travel both ways, are cleaned, de-duplicated and survive a rematch', async () => {
+  const pair = netPair();
+  const A = setup(), B = setup();
+  A.ctrl.startOnline(pair.a, { role: 'host', name: 'Ana', settings: { color: 'w' } });
+  B.ctrl.startOnline(pair.b, { role: 'guest', name: 'Beto' });
+  pair.connect();
+  await flush();
+  assert.equal(A.ctrl.sendChat('   '), null);
+  const e = A.ctrl.sendChat('  ¡Buena   suerte!\n ');
+  assert.equal(e.text, '¡Buena suerte!');
+  assert.equal(e.mine, true);
+  B.ctrl.sendChat('👍');
+  B.ctrl.sendChat('x'.repeat(500));
+  await flush();
+  assert.deepEqual(B.ctrl.chat.map((c) => [c.mine, c.text]), [[true, '👍'], [true, 'x'.repeat(140)], [false, '¡Buena suerte!']]);
+  assert.deepEqual(A.ctrl.chat.map((c) => [c.mine, c.text]), [[true, '¡Buena suerte!'], [false, '👍'], [false, 'x'.repeat(140)]]);
+  assert.equal(B.events('chat').length, 3);
+  // the same message twice (e.g. a resend) shows once
+  const dup = pair.a.sent.find((m) => m.t === 'chat');
+  B.ctrl._onMsg(dup);
+  assert.equal(B.ctrl.chat.length, 3);
+  // vs the machine there is no chat
+  const C = setup();
+  C.ctrl.newAIGame({ level: 1 });
+  assert.equal(C.ctrl.sendChat('hola'), null);
+  // a rematch keeps the conversation
+  A.ctrl.resign();
+  await flush();
+  B.ctrl.rematch(); A.ctrl.rematch();
+  await flush();
+  assert.equal(A.events('started').length, 2);
+  assert.equal(A.ctrl.chat.length, 3);
+  A.ctrl.leave();
+  assert.equal(A.ctrl.chat.length, 0);
 });
 
 test('online: disconnect pauses clocks, lost move recovered by sync, reload rejoins, out-of-sequence move → sync', async () => {

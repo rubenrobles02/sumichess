@@ -7,14 +7,16 @@
 //   · 'promote' ({color, choose(type|null)}) · 'notice' (key) · 'draw-offer' · 'draw-cancel'
 //   · 'draw-answer' ({accepted}) · 'rematch-offer' · 'peer' (bool) · 'peer-long-away'
 //   · 'peer-left' · 'opponent-move' (move) · 'resumed' (undo after the end)
+//   · 'chat' ({id, mine, text, at})
 //
 // --- ONLINE PROTOCOL (v1)
 // JSON objects sent with NetSession.send(); field `t` is the type. Colours are absolute ('w'|'b').
 // Moves travel as {from,to,promotion}; lists of moves as UCI strings ('e2e4', 'e7e8q').
 //   hello         {t, v:1, name}           sent on every peer → present; opponent's display name
 //   start         {t, gameId, gameNo, settings:{level,turnSec,gameMin}, hostColor}
-//                 host → guest: a new game begins (first game: host colour random; each rematch:
-//                 gameNo+1 and colours swapped). The guest always adopts it.
+//                 host → guest: a new game begins (first game: the host's chosen colour from
+//                 settings.color, 'random' = coin toss; each rematch: gameNo+1 and colours swapped).
+//                 The guest always adopts it.
 //   move          {t, gameId, n, from, to, promotion?, clocks:{w,b}}
 //                 n = ply index (0-based). clocks = mover's game time left after moving (ms, null =
 //                 no limit); the receiver adopts the mover's own value. Every move is validated with
@@ -32,6 +34,8 @@
 //                 shorter must be its prefix, otherwise the host's copy wins); different game → the
 //                 guest adopts the host's game. Equal length → each side adopts the other's own clock.
 //                 A result is adopted if we have none.
+//   chat          {t, id, text}   a chat line (free text, a quick phrase or an emote), ≤ CHAT_MAX chars.
+//                 Not tied to a game: it survives rematches. Duplicates (same id) are ignored.
 //   bye           {t}   the peer left on purpose: an unfinished game is won by abandonment.
 // While the peer is away both clocks pause; after `awayMs` (90 s) the UI may offer to end the game.
 //
@@ -50,6 +54,9 @@ export const ONLINE_KEY = 'sumichess.online';
 export const ONLINE_RESUME_MS = 15 * 60 * 1000;
 export const TURN_OPTIONS = [0, 30, 60, 120, 300];       // seconds, 0 = no limit
 export const GAME_OPTIONS = [0, 5, 10, 15, 30, 60];      // minutes per player, 0 = no limit
+export const CHAT_MAX = 140;
+export const CHAT_KEEP = 100;                            // lines kept in memory
+export const cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
 export const LEVEL_NAMES = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
 
 export function normalizeSettings(s = {}) {
@@ -150,6 +157,8 @@ export class GameController extends Emitter {
     this.gameNo = -1;
     this.meta = {};
     this.undosLeft = 0;
+    this.chat = [];
+    this.chatIds = new Set();
     this._resetFlags();
   }
 
@@ -223,6 +232,8 @@ export class GameController extends Emitter {
     this.peerLeft = false;
     this.gameId = null;
     this.gameNo = -1;
+    this.chat = [];
+    this.chatIds = new Set();
     this.holds.add('peer');
     this.netOff = [
       net.on('message', (m) => this._onMsg(m)),
@@ -253,6 +264,8 @@ export class GameController extends Emitter {
     this.moves = [];
     this.role = null;
     this.gameId = null;
+    this.chat = [];
+    this.chatIds = new Set();
     this.holds.clear();
     this.epoch++;
     this.anims = 0;
@@ -787,6 +800,30 @@ export class GameController extends Emitter {
     return { [this.myColor]: this.myName, [opp]: this.oppName };
   }
 
+  _firstHostColor() {
+    const c = this.pendingSettings && this.pendingSettings.color;
+    return c === 'w' || c === 'b' ? c : (this.d.random() < 0.5 ? 'w' : 'b');
+  }
+
+  /** Send a chat line to the opponent (online only). Returns the entry or null. */
+  sendChat(text) {
+    const t = cleanChat(text);
+    if (this.mode !== 'online' || !this.net || !t) return null;
+    const id = randomId(this.d.random);
+    this._send({ t: 'chat', id, text: t });
+    return this._addChat({ id, mine: true, text: t });
+  }
+
+  _addChat({ id, mine, text }) {
+    if (this.chatIds.has(id)) return null;
+    this.chatIds.add(id);
+    const e = { id, mine, text, at: this.d.now() };
+    this.chat.push(e);
+    if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
+    this.emit('chat', e);
+    return e;
+  }
+
   _hostStart(hostColor) {
     const gameNo = this.gameNo + 1;
     const info = { gameId: `${randomId(this.d.random)}-${gameNo}`, gameNo, settings: this.pendingSettings, hostColor };
@@ -847,7 +884,7 @@ export class GameController extends Emitter {
       this.peerLeft = false;
       this._send({ t: 'hello', v: 1, name: this.myName });
       if (this.gameId) this._send(this._syncMsg());
-      else if (this.role === 'host') this._hostStart(this.d.random() < 0.5 ? 'w' : 'b');
+      else if (this.role === 'host') this._hostStart(this._firstHostColor());
       this._hold('peer', false);
     } else {
       this._hold('peer', true);
@@ -915,6 +952,11 @@ export class GameController extends Emitter {
         if (this.gameId) this._send(this._syncMsg());
         break;
       case 'sync': this._onSync(m); break;
+      case 'chat': {
+        const t = cleanChat(m.text);
+        if (t && m.id) this._addChat({ id: 'r:' + String(m.id).slice(0, 40), mine: false, text: t });
+        break;
+      }
       case 'bye':
         this.peerLeft = true;
         if (this.chess && !this.result) this._end({ winner: this.myColor, reason: 'abandon', loser: OTHER(this.myColor) });

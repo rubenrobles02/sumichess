@@ -22,7 +22,8 @@ let net = null, netModP = null, netOnline = navigator.onLine !== false;
 let cur = { s: 'home', d: 0 };
 let setupMode = 'ai';
 let lastState = null;
-let overSheet = null, drawSheet = null, menuSheet = null, overTimer = 0;
+let overSheet = null, drawSheet = null, menuSheet = null, chatSheet = null, overTimer = 0;
+let chatUnread = 0;
 let room = null, joinTimer = 0;
 let longAway = false, overlayKey = '';
 let wakeLock = null;
@@ -291,16 +292,41 @@ function wireCtrl(c) {
       if (navigator.vibrate && (!ua || ua.hasBeenActive) && !document.hidden) navigator.vibrate(30);
     } catch { /* ignore */ }
   });
+  c.on('chat', onChat);
   c.on('resumed', () => { if (overSheet) overSheet.close('action'); overSheet = null; });
 }
 
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
+// --- Chat (online only)
+function onChat(e) {
+  if (chatSheet) chatSheet.add(e);
+  if (cur.s === 'game') ui.chatBubble(e.mine ? 'me' : 'opp', e.text);
+  if (e.mine) return;
+  sound.play('chat');
+  if (!chatSheet) setUnread(chatUnread + 1);
+}
+
+function setUnread(n) { chatUnread = n; ui.setChatUnread(n); }
+
+function openChat() {
+  if (!ctrl || ctrl.mode !== 'online') return;
+  setUnread(0);
+  chatSheet = ui.chatSheet({
+    log: ctrl.chat,
+    opp: cap(ui.oppName(ctrl.state())),
+    onSend: (text) => !!ctrl.sendChat(text),
+  });
+  const close = chatSheet.close;
+  chatSheet.close = (r) => { chatSheet = null; close(r); };
+}
+
 function onStarted(info) {
   clearTimeout(overTimer);
   ui.closeAllSheets();
-  overSheet = drawSheet = menuSheet = null;
+  overSheet = drawSheet = menuSheet = chatSheet = null;
   longAway = false;
+  if (!ctrl || !ctrl.chat.length) { setUnread(0); ui.hideBubbles(); }
   if (cur.s !== 'game') {
     ui.resetGame();
     go('game', { replace: ['setup', 'room', 'join'].includes(cur.s) });
@@ -448,7 +474,9 @@ async function confirmLeave() {
 function leaveGame() {
   clearTimeout(overTimer);
   ui.closeAllSheets();
-  overSheet = drawSheet = menuSheet = null;
+  overSheet = drawSheet = menuSheet = chatSheet = null;
+  setUnread(0);
+  ui.hideBubbles();
   longAway = false;
   overlayKey = '';
   ui.overlay(null);
@@ -507,7 +535,7 @@ async function createRoom(settings) {
   if (ctrl) ctrl.leave();
   room = { code: null, settings };
   ui.setRoomCode(null);
-  $('#room-rules').textContent = `Reglas: ${ui.settingsSummary(settings)}`;
+  $('#room-rules').textContent = `Reglas: ${ui.settingsSummary(settings)} ${ui.hostColorText(settings.color)}`;
   ui.setStatus('#room-status', 'wait', 'Preparando la sala…');
   $('#room-retry').hidden = true;
   go('room', { replace: cur.s === 'setup' });
@@ -696,6 +724,7 @@ const ACTIONS = {
   result: () => showOverSheet(),
   rematch: () => actRematch(),
   menu: () => openMenu(),
+  chat: () => openChat(),
   home: () => { leaveGame(); goHome(); },
 };
 
@@ -769,7 +798,7 @@ async function runDebug(name) {
       room = { code: 'K7PQM', settings: { level: 1, turnSec: 60, gameMin: 10 } };
       go('online'); go('room');
       ui.setRoomCode('K7PQM');
-      $('#room-rules').textContent = `Reglas: ${ui.settingsSummary(room.settings)}`;
+      $('#room-rules').textContent = `Reglas: ${ui.settingsSummary(room.settings)} ${ui.hostColorText(room.settings.color)}`;
       ui.setStatus('#room-status', 'wait', 'Esperando a tu amigo…');
       break;
     case 'game': await startAI(S, { moves: ITALIAN, noSave: true }); break;
@@ -783,6 +812,8 @@ async function runDebug(name) {
     case 'menu': await startAI(S, { moves: ITALIAN, noSave: true }); openMenu(); break;
     case 'resign': await startAI(S, { moves: ITALIAN, noSave: true }); actResign(); break;
     case 'online-game': await online(); break;
+    case 'chat': await online((c) => { c._onMsg({ t: 'chat', id: 'd1', text: '¡Buena suerte!' }); c.sendChat('👍'); c._onMsg({ t: 'chat', id: 'd2', text: '😮' }); }); break;
+    case 'chat-open': await online((c) => { c._onMsg({ t: 'chat', id: 'd1', text: '¡Hola! ¿Preparado?' }); c.sendChat('¡Buena suerte!'); }); openChat(); break;
     case 'draw': await online((c) => c._onMsg({ t: 'draw-offer', gameId: c.gameId })); break;
     case 'reconnect': await online((c, n) => { n.peerPresent = false; n.emit('peer', false); }); break;
     case 'reconnect-long': await online((c, n) => { n.peerPresent = false; n.emit('peer', false); longAway = true; updateOverlay(); }); break;
@@ -791,7 +822,7 @@ async function runDebug(name) {
   }
   return true;
 }
-const DEBUG_STATE = DEBUG && /^(home|setup-ai|setup-online|online|join|room|game|game-black|game-hard|gameover|promotion|menu|resign|online-game|draw|reconnect|reconnect-long|online-over)$/.test(DEBUG);
+const DEBUG_STATE = DEBUG && /^(home|setup-ai|setup-online|online|join|room|game|game-black|game-hard|gameover|promotion|menu|resign|online-game|chat|chat-open|draw|reconnect|reconnect-long|online-over)$/.test(DEBUG);
 
 // --- Boot
 function boot() {

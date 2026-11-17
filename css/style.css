@@ -550,3 +550,59 @@ body[data-screen="game"] #toasts { top: calc(var(--sat) + 86px); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .ink-spin, .ink-spin circle { animation-duration: 2.4s !important; animation-iteration-count: infinite !important; }
 }
+
+/* --- Chat (online) */
+.bubble {
+  position: absolute; left: 10px; z-index: 3; max-width: min(78%, 360px);
+  padding: 10px 16px; border-radius: 18px;
+  background: rgba(243, 234, 217, 0.97); color: var(--ink);
+  font-weight: 650; font-size: 1.05rem; line-height: 1.35; overflow-wrap: anywhere;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+.bubble[hidden] { display: none; }
+.bubble.opp { top: 8px; border-top-left-radius: 5px; }
+.bubble.me { bottom: 8px; border-bottom-left-radius: 5px; background: var(--gold); color: var(--gold-ink); }
+.bubble.emote { padding: 4px 12px; font-size: 2.6rem; line-height: 1.15; background: rgba(27, 22, 19, 0.82); border: 1px solid var(--line); }
+.bubble.pop { animation: bubble-pop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.bubble.opp.pop { transform-origin: top left; }
+.bubble.me.pop { transform-origin: bottom left; }
+@keyframes bubble-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: scale(1); } }
+
+.chat { display: grid; gap: 12px; }
+.chat-log {
+  margin: 0; padding: 8px; list-style: none; display: flex; flex-direction: column; gap: 6px;
+  max-height: 30vh; max-height: 30dvh; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain;
+  border-radius: 14px; background: rgba(0, 0, 0, 0.2);
+}
+.chat-log[hidden], .chat-empty[hidden] { display: none; }
+.chat-line { max-width: 85%; display: grid; gap: 1px; }
+.chat-line.mine { align-self: flex-end; text-align: right; }
+.chat-who { font-size: 0.8rem; color: var(--muted); font-weight: 650; }
+.chat-text { padding: 7px 12px; border-radius: 14px; background: var(--wash); border: 1px solid var(--line); overflow-wrap: anywhere; font-size: 1.02rem; line-height: 1.35; }
+.chat-line.mine .chat-text { background: rgba(217, 164, 65, 0.2); border-color: rgba(217, 164, 65, 0.4); }
+.chat-line.emote .chat-text { font-size: 2rem; line-height: 1.1; background: none; border-color: transparent; padding: 0 4px; }
+.chat-empty { margin: 0; color: var(--muted); font-size: 1rem; }
+.chat-emotes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.chat-emotes button {
+  min-height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--wash);
+  font-size: 1.7rem; line-height: 1; cursor: pointer; transition: transform 0.1s;
+}
+.chat-emotes button:active { transform: scale(0.9); border-color: var(--gold); }
+.chat-phrases { display: flex; flex-wrap: wrap; gap: 6px; }
+.chat-phrases button {
+  min-height: 42px; padding: 6px 13px; border-radius: 21px; border: 1px solid var(--line); background: var(--wash);
+  color: var(--ivory); font: inherit; font-weight: 650; font-size: 0.98rem; cursor: pointer;
+}
+.chat-phrases button:active { background: rgba(217, 164, 65, 0.22); border-color: var(--gold); }
+.chat-form { display: flex; gap: 8px; }
+.chat-form .chat-input { flex: 1; min-width: 0; margin: 0; }
+.chat-send {
+  flex: none; width: 54px; border-radius: 14px; border: 1px solid var(--gold); background: var(--gold); color: var(--gold-ink);
+  display: grid; place-items: center; cursor: pointer;
+}
+.chat-sheet .sheet-actions { margin-top: 14px; }
+@media (orientation: landscape) and (max-height: 500px) {
+  .chat-sheet .sheet-actions { grid-template-columns: 1fr; }
+  .chat-emotes { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  .chat-log { max-height: 22vh; }
+}

@@ -101,6 +101,7 @@ const VOICES = {
   undo: (t) => { wood(t, 455, 0.35); wood(t + 0.08, 380, 0.35); },
   hint: (t) => { bell(t, 1047, 0.08, 0.5); bell(t + 0.09, 1568, 0.06, 0.6); },
   tick: (t) => { noise(t, { f: 3200, q: 5, vol: 0.2, d: 0.018 }); tone(1760, t, { vol: 0.04, d: 0.03 }); },
+  chat: (t) => { bell(t, 1319, 0.06, 0.35); bell(t + 0.08, 1760, 0.05, 0.45); },   // a chat line from the opponent
   notify: (t) => { bell(t, 784, 0.12, 0.8); bell(t + 0.15, 1047, 0.12, 0.9); },
   win: (t) => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => bell(t + i * 0.13, f, 0.13, i === 3 ? 1.8 : 0.8)),
   lose: (t) => [440, 349.23, 293.66].forEach((f, i) => bell(t + i * 0.22, f, 0.12, i === 2 ? 1.8 : 0.9)),
