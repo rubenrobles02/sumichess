@@ -37,7 +37,9 @@
     <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h3.5"/></symbol>
     <symbol id="i-flip" viewBox="0 0 24 24"><path d="M8 20V4M8 4L4.5 7.5M8 4l3.5 3.5M16 4v16M16 20l-3.5-3.5M16 20l3.5-3.5"/></symbol>
     <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
-    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+    <symbol id="i-zoom-in" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M10.5 7.8v5.4M7.8 10.5h5.4"/></symbol>
+    <symbol id="i-zoom-out" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.4 15.4L20 20M7.8 10.5h5.4"/></symbol>
+    <symbol id="i-list"viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
   </defs>
 </svg>
 
@@ -185,6 +187,10 @@
       <div class="board-loader" id="board-loader" hidden>
         <svg class="ink-spin" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20"/></svg>
         <p>Preparando el tablero…</p>
+      </div>
+      <div class="zoom-ctl" id="zoom-ctl" hidden>
+        <button type="button" id="zoom-in" aria-label="Acercar el tablero"><svg class="ico" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
+        <button type="button" id="zoom-out" aria-label="Alejar el tablero" disabled><svg class="ico" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
       </div>
     </div>
     <div class="pbar" id="bar-opp">

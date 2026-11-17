@@ -78,6 +78,14 @@ function ensureBoard() {
       ui.boardLoader(false);
     }
     board = b;
+    // Zoom buttons (the 3D board also zooms with a pinch or the mouse wheel; the flat one can't).
+    if (typeof b.zoomBy === 'function') {
+      const zin = $('#zoom-in'), zout = $('#zoom-out');
+      b.onZoomChange = (z) => { zout.disabled = z <= 1.001; zin.disabled = z >= 2.99; };
+      zin.onclick = () => b.zoomBy(1.5);
+      zout.onclick = () => b.zoomBy(1 / 1.5);
+      $('#zoom-ctl').hidden = false;
+    }
     board.setPaused(document.hidden || cur.s !== 'game');
     return board;
   })();
@@ -238,7 +246,8 @@ function onStarted(info) {
   }
   ensureBoard().then((b) => { if (ctrl && ctrl.board !== b) ctrl.attachBoard(b); }).catch(() => {});
   requestWake();
-  if (info.mode === 'online' && !info.resumed) sound.play('notify');
+  if (board && board.resetZoom) board.resetZoom({ animate: false });
+  if (!info.resumed) sound.play(info.mode === 'online' ? 'notify' : 'start');
   const col = info.myColor === 'w' ? 'las blancas' : 'las negras';
   let t;
   if (info.resumed) t = `Seguimos con la partida. Juegas con ${col}.`;
@@ -645,7 +654,12 @@ $('#code-input').addEventListener('input', (e) => {
 $('#name-input').addEventListener('change', saveName);
 
 // Sound needs a user gesture to start (iOS / Chrome autoplay rules).
-for (const ev of ['pointerdown', 'keydown', 'touchend']) addEventListener(ev, () => sound.unlock(), { capture: true, passive: true });
+for (const ev of ['pointerdown', 'pointerup', 'keydown', 'touchend', 'click']) addEventListener(ev, () => sound.unlock(), { capture: true, passive: true });
+// A soft tick on every button press (the board has its own sounds).
+addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (b && !b.disabled && !b.closest('.zoom-ctl')) sound.play('tap');
+}, { capture: true, passive: true });
 // iOS: no pinch-zoom of the whole page while playing.
 document.addEventListener('gesturestart', (e) => { if (cur.s === 'game') e.preventDefault(); });
 document.addEventListener('contextmenu', (e) => { if (cur.s === 'game' && !e.target.closest('input')) e.preventDefault(); });

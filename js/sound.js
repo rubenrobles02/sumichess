@@ -4,6 +4,8 @@
 const KEY = 'sumichess.sound';
 let ctx = null, master = null, noiseBuf = null;
 let muted = false;
+let primed = false;   // a silent buffer has been started inside a gesture (iOS needs this once)
+let pending = null;   // a sound asked for while the context was still waking up
 try { muted = localStorage.getItem(KEY) === '0'; } catch { /* private mode */ }
 
 function unlock() {
@@ -17,7 +19,29 @@ function unlock() {
     master.connect(comp);
     comp.connect(ctx.destination);
   }
-  if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  if (ctx.state !== 'running') ctx.resume().then(flush).catch(() => {});
+  if (!primed) {
+    try {
+      const s = ctx.createBufferSource();
+      s.buffer = ctx.createBuffer(1, 1, 22050);
+      s.connect(ctx.destination);
+      s.start(0);
+      primed = true;
+    } catch { /* ignore */ }
+  }
+}
+
+function voice(name) {
+  const v = VOICES[name];
+  if (v) { try { v(ctx.currentTime + 0.01); } catch { /* ignore */ } }
+}
+
+// The very first tap creates the context, which is still "suspended" when its sound is asked
+// for: keep that one sound and play it as soon as the context runs (if that happens quickly).
+function flush() {
+  const p = pending;
+  pending = null;
+  if (p && !muted && ctx && ctx.state === 'running' && performance.now() - p.at < 1200) voice(p.name);
 }
 
 function env(g, t, a, peak, d) {
@@ -65,6 +89,9 @@ function bell(t, f, vol = 0.15, d = 1) {
 
 const VOICES = {
   move: (t) => wood(t, 520, 0.6),
+  moveOpp: (t) => wood(t, 440, 0.6),                        // the other side's piece: a lower knock
+  tap: (t) => { noise(t, { f: 2600, q: 3, vol: 0.06, d: 0.018 }); tone(1150, t, { vol: 0.035, d: 0.03 }); },   // button press
+  start: (t) => { wood(t, 392, 0.4); wood(t + 0.12, 523, 0.4); bell(t + 0.26, 784, 0.07, 1.1); },              // game begins
   capture: (t) => { wood(t, 330, 0.75); wood(t + 0.045, 235, 0.55); },
   castle: (t) => { wood(t, 520, 0.5); wood(t + 0.13, 455, 0.5); },
   check: (t) => { wood(t, 520, 0.5); bell(t + 0.04, 988, 0.12, 0.7); bell(t + 0.18, 1319, 0.1, 0.9); },
@@ -95,8 +122,11 @@ export const sound = {
   unlock,
   play(name) {
     if (muted || !ctx) return;
-    if (ctx.state !== 'running') { ctx.resume().catch(() => {}); return; }
-    const v = VOICES[name];
-    if (v) { try { v(ctx.currentTime + 0.01); } catch { /* ignore */ } }
+    if (ctx.state !== 'running') {
+      if (name !== 'tap' || !pending) pending = { name, at: performance.now() };
+      ctx.resume().then(flush).catch(() => {});
+      return;
+    }
+    voice(name);
   },
 };

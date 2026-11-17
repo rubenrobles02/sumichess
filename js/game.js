@@ -494,7 +494,7 @@ export class GameController extends Emitter {
 
   _moveSound(mv) {
     this.sound(mv.isCheck || mv.isCheckmate ? 'check' : mv.promotion ? 'promote' : mv.castle ? 'castle'
-      : mv.isCapture ? 'capture' : 'move');
+      : mv.isCapture ? 'capture' : this.local[mv.color] ? 'move' : 'moveOpp');
   }
 
   // --- machine

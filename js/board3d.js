@@ -15,6 +15,7 @@ const FRAME_BOTTOM = -0.40;
 const ELEVATION = THREE.MathUtils.degToRad(60);   // camera angle above the horizon
 const CAM_DIST = 21;           // fixed camera distance → constant perspective at any aspect
 const MARGIN = 0.035;          // fraction of the viewport kept free around the board
+const MAX_ZOOM = 3;            // pinch / wheel / button zoom limit
 const RAISE = 0.15;            // selected piece lift
 const MAX_PIXELS = 3.6e6;      // cap on drawing-buffer pixels (w*h*dpr^2)
 const KNIGHT_YAW = { w: THREE.MathUtils.degToRad(160), b: THREE.MathUtils.degToRad(-20) };
@@ -460,33 +461,138 @@ export class Board3D {
     const c = this.canvas;
     this._ray = new THREE.Raycaster();
     this._press = null;
+    // Zoom is a 2D magnification of the fixed view (camera view offset): `_zoom` ≥ 1 and the
+    // centre of the visible window (`_cx`, `_cy`) in 0..1 of the un-zoomed frame.
+    this._zoom = 1; this._cx = 0.5; this._cy = 0.5;
+    this._ptrs = new Map();   // active pointers: id → {x, y}
+    this._pinch = null;       // {d, mx, my} of the two-finger gesture in progress
+    this.onZoomChange = null;
+    const pinchState = () => {
+      const [a, b] = [...this._ptrs.values()];
+      return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+    };
     this._onDown = (e) => {
-      if (!this._interactive || (e.button !== undefined && e.button > 0)) return;
-      if (!e.isPrimary) { this._press = null; return; }
-      this._press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, slop: e.pointerType === 'mouse' ? 6 : 14 };
+      if (e.button !== undefined && e.button > 0) return;
+      this._ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { c.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      if (this._ptrs.size === 1) {
+        this._press = { id: e.pointerId, x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false, slop: e.pointerType === 'mouse' ? 6 : 14 };
+      } else {
+        this._press = null;   // a second finger turns the gesture into a pinch: never a tap
+        this._pinch = this._ptrs.size === 2 ? pinchState() : null;
+      }
     };
     this._onMove = (e) => {
+      const pt = this._ptrs.get(e.pointerId);
+      if (!pt) return;
+      pt.x = e.clientX; pt.y = e.clientY;
+      if (this._pinch && this._ptrs.size === 2) {
+        const now = pinchState(), was = this._pinch;
+        this._pinch = now;
+        this._panBy(now.mx - was.mx, now.my - was.my);
+        this._zoomAt(now.mx, now.my, this._zoom * (now.d / was.d));
+        return;
+      }
       const p = this._press;
       if (!p || e.pointerId !== p.id) return;
-      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > p.slop) p.moved = true;
+      if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) > p.slop) p.moved = true;
+      if (p.moved && this._zoom > 1) this._panBy(e.clientX - p.lx, e.clientY - p.ly);   // drag = pan while zoomed
+      p.lx = e.clientX; p.ly = e.clientY;
     };
     this._onUp = (e) => {
+      this._ptrs.delete(e.pointerId);
+      if (this._ptrs.size < 2) this._pinch = null;
       const p = this._press;
+      if (!p || e.pointerId !== p.id) return;
       this._press = null;
-      if (!p || e.pointerId !== p.id || p.moved || !this._interactive || !this._ok) return;
+      if (p.moved || !this._interactive || !this._ok) return;
       const sq = this.squareAt(e.clientX, e.clientY);
       if (sq && typeof this.onSquareTap === 'function') {
         try { this.onSquareTap(sq); } catch (err) { console.error(err); }
       }
     };
-    this._onCancel = () => { this._press = null; };
+    this._onCancel = (e) => {
+      if (e && e.type === 'pointerleave' && this._ptrs.size > 1) return;   // captured multi-touch: wait for up/cancel
+      if (e) this._ptrs.delete(e.pointerId);
+      if (this._ptrs.size < 2) this._pinch = null;
+      this._press = null;
+    };
+    this._onWheel = (e) => {
+      e.preventDefault();
+      const step = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      this._zoomAt(e.clientX, e.clientY, this._zoom * Math.exp(-step * (e.ctrlKey ? 0.01 : 0.0018)));
+    };
     this._onCtx = (e) => e.preventDefault();
+    c.addEventListener('wheel', this._onWheel, { passive: false });
     c.addEventListener('pointerdown', this._onDown);
     c.addEventListener('pointermove', this._onMove);
     c.addEventListener('pointerup', this._onUp);
     c.addEventListener('pointercancel', this._onCancel);
     c.addEventListener('pointerleave', this._onCancel);
     c.addEventListener('contextmenu', this._onCtx);
+  }
+
+  // ================================================================ zoom
+  /** Current magnification, 1 (whole board) … MAX_ZOOM. */
+  get zoom() { return this._zoom || 1; }
+
+  /** Multiply the zoom by `factor` around the centre of the view (used by the +/− buttons). */
+  zoomBy(factor, opts = {}) {
+    if (!this._ok) return;
+    const from = this._zoom, to = Math.max(1, Math.min(MAX_ZOOM, from * factor));
+    if (this._zoomTween) { this._cancelTween(this._zoomTween); this._zoomTween = null; }
+    if (Math.abs(to - from) < 1e-3) return;
+    if (opts.animate === false || this._paused) { this._setZoom(to); return; }
+    this._zoomTween = this._tween({
+      duration: 220, ease: easeInOutCubic,
+      update: (k) => this._setZoom(lerp(from, to, k)),
+      done: () => { this._zoomTween = null; this._setZoom(to); },
+    });
+  }
+
+  resetZoom(opts = {}) { this.zoomBy(1 / (this._zoom || 1), opts); }
+
+  _setZoom(z) { this._zoom = z; this._applyView(); }
+
+  /** Zoom to `z` keeping the scene point under the client position (x, y) where it is. */
+  _zoomAt(x, y, z) {
+    if (!this._ok || !this._w || !this._h) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = (x - rect.left) / rect.width - 0.5, sy = (y - rect.top) / rect.height - 0.5;
+    const old = this._zoom;
+    z = Math.max(1, Math.min(MAX_ZOOM, z));
+    this._cx += sx / old - sx / z;
+    this._cy += sy / old - sy / z;
+    this._zoom = z;
+    this._applyView();
+  }
+
+  _panBy(dx, dy) {
+    if (!this._ok || this._zoom <= 1 || !this._w || !this._h) return;
+    const rect = this.canvas.getBoundingClientRect();
+    this._cx -= dx / (rect.width * this._zoom);
+    this._cy -= dy / (rect.height * this._zoom);
+    this._applyView();
+  }
+
+  _applyView() {
+    const cam = this.camera, W = this._w, H = this._h;
+    if (!cam || !W || !H) return;
+    let z = this._zoom;
+    if (!(z > 1.001)) {
+      z = this._zoom = 1; this._cx = this._cy = 0.5;
+      if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    } else {
+      const half = 0.5 / z;   // keep the window inside the un-zoomed frame
+      this._cx = Math.max(half, Math.min(1 - half, this._cx));
+      this._cy = Math.max(half, Math.min(1 - half, this._cy));
+      cam.setViewOffset(W, H, (this._cx - half) * W, (this._cy - half) * H, W / z, H / z);
+    }
+    this._invalidate();
+    if (z !== this._zoomTold) {
+      this._zoomTold = z;
+      if (typeof this.onZoomChange === 'function') { try { this.onZoomChange(z); } catch (err) { console.error(err); } }
+    }
   }
 
   /** Square under a client (CSS pixel) position, or null. Pieces win over the squares behind them. */
@@ -657,6 +763,7 @@ export class Board3D {
     cam.near = Math.max(0.5, Math.min(...zc) - 3);
     cam.far = Math.max(...zc) + 8;
     cam.updateProjectionMatrix();
+    if (this._zoom > 1) this._applyView();   // the view offset is in pixels: refresh it after a resize
   }
 
   // ================================================================ orientation
@@ -1096,6 +1203,7 @@ export class Board3D {
     if (this._onWinResize) window.removeEventListener('resize', this._onWinResize);
     const c = this.canvas;
     if (c) {
+      c.removeEventListener('wheel', this._onWheel);
       c.removeEventListener('pointerdown', this._onDown);
       c.removeEventListener('pointermove', this._onMove);
       c.removeEventListener('pointerup', this._onUp);
