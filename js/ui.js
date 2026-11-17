@@ -173,6 +173,13 @@ export function sheet({ title = '', text = '', body = null, note = '', mark = ''
     }
   };
   h.set({ title, text, body, note, mark, actions });
+  // A sheet opened from a touch on the board (the promotion picker) appears on pointerup; the
+  // browser then delivers that same tap's click to whatever is now under the finger, i.e. this
+  // sheet. Swallow it, or the sheet would dismiss itself (or pick a piece) the instant it opens.
+  const openedAt = performance.now();
+  back.addEventListener('click', (e) => {
+    if (performance.now() - openedAt < 400) { e.stopImmediatePropagation(); e.preventDefault(); }
+  }, true);
   back.addEventListener('click', (e) => { if (e.target === back && h.dismissible) h.close('dismiss'); });
   $('#sheets').appendChild(back);
   sheets.push(h);
