@@ -112,7 +112,8 @@ test('settings normalisation and help per level', () => {
   for (const mode of ['ai', 'online']) for (const lv of [1, 2, 3]) assert.equal(helpFor(lv, mode).dots, true);
   assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'ai').threats), [true, false, false]);
   assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'online').threats), [true, true, false]);
-  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'online').hint), [true, false, false]);
+  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'ai').hint), [true, false, false]);
+  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'online').hint), [false, false, false]);   // no hints between two people
 });
 
 // --- vs machine

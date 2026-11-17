@@ -58,7 +58,7 @@ const LEVEL_HELP = {
     3: 'La máquina juega fuerte. Ves adónde puede ir cada pieza, pero no hay pistas ni se puede deshacer.',
   },
   online: {
-    1: 'Con todas las ayudas: ves adónde puede ir cada pieza, las piezas en peligro y puedes pedir pistas.',
+    1: 'Ves adónde puede ir cada pieza y las piezas en peligro.',
     2: 'Ves adónde puede ir cada pieza y las piezas en peligro.',
     3: 'Solo ves adónde puede ir cada pieza.',
   },

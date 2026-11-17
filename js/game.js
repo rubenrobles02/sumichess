@@ -70,12 +70,12 @@ export function normalizeSettings(s = {}) {
 }
 
 /** What each level allows. The dots on the squares a piece can go to are shown at every level.
- *  Online there is no undo, so the middle level keeps the "piece in danger" warnings to stay a step apart. */
+ *  Online (two people) there are no hints and no undo: the level only decides the "piece in danger" warnings. */
 export function helpFor(level, mode) {
   return {
     dots: true,
     threats: level === 1 || (mode !== 'ai' && level === 2),
-    hint: level === 1,
+    hint: mode === 'ai' && level === 1,   // no hints between two people
     undo: mode === 'ai' ? (level === 1 ? Infinity : level === 2 ? 3 : 0) : 0,
   };
 }
