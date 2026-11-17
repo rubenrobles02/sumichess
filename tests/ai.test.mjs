@@ -93,19 +93,23 @@ await test("doesn't hang the queen; takes a free queen", () => {
   const attacked = 'rnbqkbnr/pp1ppppp/8/2p5/3Q4/8/PPP1PPPP/RNB1KBNR w KQkq - 0 3'; // Qd4 attacked by ... (c5 pawn)
   const hangs = r => { const c = new Chess(attacked); c.move(r.san); const q = c.board().flat().find(p => p && p.type === 'q' && p.color === 'w'); return !q || c.attackers(q.square, 'b').length > 0; };
   for (const level of [3, 2]) for (let i = 0; i < 3; i++) assert.ok(!hangs(think(attacked, { level, book: false, maxTimeMs: 300 })), `level ${level}`);
+  // level 1 is a beginner: it saves the queen more often than not, but far from always
   let bad = 0;
-  for (let i = 0; i < 20; i++) bad += hangs(think(attacked, { level: 1, book: false }));
-  assert.ok(bad <= 3, `level 1 hung the queen ${bad}/20`);
+  for (let i = 0; i < 60; i++) bad += hangs(think(attacked, { level: 1, book: false }));
+  assert.ok(bad >= 3 && bad <= 40, `level 1 hung the queen ${bad}/60`);
   const free = 'rnb1kbnr/pppp1ppp/8/4p3/4P2q/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'; // Nxh4 wins the queen
   let took = 0;
-  for (let i = 0; i < 20; i++) took += think(free, { level: 1, book: false }).san === 'Nxh4';
-  assert.ok(took >= 15, `level 1 took the free queen ${took}/20`);
+  for (let i = 0; i < 60; i++) took += think(free, { level: 1, book: false }).san === 'Nxh4';
+  assert.ok(took >= 25 && took <= 57, `level 1 took the free queen ${took}/60`);
+  for (let i = 0; i < 5; i++) assert.equal(think(free, { level: 2, book: false }).san, 'Nxh4');
   assert.equal(think(free, { level: 3, book: false, maxTimeMs: 300 }).san, 'Nxh4');
 });
 
-await test('level 1 plays plausible developing moves, with variety', () => {
-  const after = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', seen = new Map();
-  for (let i = 0; i < 40; i++) { const s = think(after, { level: 1, book: false }).san; seen.set(s, (seen.get(s) || 0) + 1); }
+await test('level 2 plays plausible developing moves, with variety; level 1 wanders', () => {
+  const after = 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2', seen = new Map(), seen1 = new Set();
+  for (let i = 0; i < 40; i++) seen1.add(think(after, { level: 1, book: false }).san);
+  assert.ok(seen1.size >= 8, 'level 1 is too predictable: ' + JSON.stringify([...seen1]));
+  for (let i = 0; i < 40; i++) { const s = think(after, { level: 2, book: false }).san; seen.set(s, (seen.get(s) || 0) + 1); }
   const sensible = ['Nf3', 'Nc3', 'Bc4', 'Bb5', 'd4', 'd3', 'Qh5', 'Qf3', 'Be2', 'Bd3', 'c3', 'f4', 'Ne2', 'Qe2', 'Qg4', 'a3', 'h3'];
   const odd = [...seen].filter(([s]) => !sensible.includes(s)).reduce((n, [, k]) => n + k, 0);
   assert.ok(odd <= 6, `${odd}/40 odd moves: ` + JSON.stringify([...seen]));
@@ -152,6 +156,17 @@ await test('always legal: self-play games at every level', () => {
   for (let g = 0; g < 2; g++) plies += play(L(3, 30), L(1), 120).plies;
   plies += play(L(1), L(1), 80, '8/3P4/8/2k5/8/8/1p3K2/8 w - - 0 1').plies; // promotion race
   assert.ok(plies > 100);
+});
+
+await test('level 1 is a beginner, but not a random mover; level 2 clearly beats it', () => {
+  const L1 = (fen, history) => think(fen, { level: 1, history }), L2 = (fen, history) => think(fen, { level: 2, maxTimeMs: 60, history });
+  const rand = (fen) => { const c = new Chess(fen), ms = c.moves({ verbose: true }), m = ms[Math.floor(Math.random() * ms.length)]; return { from: m.from, to: m.to, promotion: m.promotion, san: m.san }; };
+  let s1 = 0, s2 = 0;
+  for (let g = 0; g < 10; g++) s1 += g % 2 ? 1 - play(rand, L1, 240).result : play(L1, rand, 240).result;
+  for (let g = 0; g < 6; g++) s2 += g % 2 ? 1 - play(L1, L2, 200).result : play(L2, L1, 200).result;
+  console.log(`     level 1 vs random mover: ${s1}/10, level 2 vs level 1: ${s2}/6`);
+  assert.ok(s1 >= 6, `level 1 scored only ${s1}/10 against random moves`);
+  assert.ok(s2 >= 5, `level 2 scored only ${s2}/6`);
 });
 
 await test('level 3 clearly beats level 1', () => {

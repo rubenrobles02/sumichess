@@ -49,8 +49,8 @@ export function setSoundButtons(on) {
 // --- Setup form
 const LEVEL_HELP = {
   ai: {
-    1: 'La máquina juega suave. Ves adónde puede ir cada pieza, te avisa de las piezas en peligro, tienes pistas y puedes deshacer.',
-    2: 'La máquina juega mejor. Ves adónde puede ir cada pieza y puedes deshacer 3 veces.',
+    1: 'La máquina juega como un principiante: se despista y regala piezas. Ves adónde puede ir cada pieza, te avisa de las piezas en peligro, tienes pistas y puedes deshacer.',
+    2: 'La máquina juega con cuidado, pero comete errores. Ves adónde puede ir cada pieza y puedes deshacer 3 veces.',
     3: 'La máquina juega fuerte. Sin ayudas.',
   },
   online: {

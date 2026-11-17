@@ -420,17 +420,43 @@ function historyKeys(list, pos) {
   if (l && l[0] === pos.hlo && l[1] === pos.hhi) out.pop(); // caller included the current position
   return out;
 }
-// Level 1: noisy scores, often the 2nd/3rd best move when it is close, sometimes a real mistake
-// (up to a minor piece), rarely an oversight; a mate it sees is always played.
-function chooseBeginner(r, rnd) {
+// Level 1 — for people who have just learned the rules. It looks only one move ahead and its
+// attention wanders: half of its moves are picked at random (so it overlooks pieces it could win
+// and leaves its own hanging, the queen included), 30% are sloppy (up to a piece worse than the
+// best) and 20% are sensible. A mate in one is always played, so games do come to an end.
+// Calibrated with self-play against scripted beginners: an attentive one beats it more often
+// than not, a careless one still loses most games.
+const NOVICE = { wild: 0.5, sloppy: 0.3, allow: 1000, mate: 1 };
+function chooseNovice(r, rnd, T = NOVICE) {
+  let c = r.cands.slice().sort((a, b) => b.s - a.s);
+  if (c.length === 1) return c[0];
+  if (c[0].s > MATE - MAXPLY) {
+    if (rnd() < T.mate) return c[0];
+    const rest = c.filter(k => k.s <= MATE - MAXPLY);   // it did not see the mate
+    if (!rest.length) return c[0];
+    c = rest;
+  }
+  const top = c[0].s, x = rnd(), wild = x < T.wild, sloppy = !wild && x < T.wild + T.sloppy;
+  const sigma = wild ? 1e5 : sloppy ? 150 : 50, allow = wild ? T.allow : sloppy ? 350 : 120;
+  let pick = c[0], pn = -Infinity;
+  for (const k of c) {
+    if (top - k.s > allow) continue;
+    const n = k.s + gauss(rnd) * sigma;
+    if (n > pn) { pn = n; pick = k; }
+  }
+  return pick;
+}
+// Level 2 — a casual player: slightly noisy scores, often the 2nd/3rd best move when it is close,
+// now and then a real mistake (a pawn or two, rarely a piece); a mate it sees is always played.
+function chooseCasual(r, rnd) {
   const c = r.cands.slice().sort((a, b) => b.s - a.s), top = c[0].s;
   if (top > MATE - MAXPLY || c.length === 1) return c[0];
   const noisy = c.map(x => ({ m: x.m, s: x.s, n: x.s + gauss(rnd) * 30 })).sort((a, b) => b.n - a.n);
-  const y = rnd(), allow = y < 0.05 ? 1200 : y < 0.15 ? 350 : y < 0.3 ? 120 : 60, x = rnd(), k = x < 0.55 ? 0 : x < 0.85 ? 1 : 2;
+  const y = rnd(), allow = y < 0.04 ? 350 : y < 0.16 ? 150 : 60, x = rnd(), k = x < 0.6 ? 0 : x < 0.88 ? 1 : 2;
   for (let j = Math.min(k, noisy.length - 1); j >= 0; j--) if (top - noisy[j].s <= allow) return noisy[j];
   return c[0];
 }
-// Levels 2/3: random pick among root moves within `margin` cp of the best (closer = likelier).
+// Level 3: random pick among root moves within `margin` cp of the best (closer = likelier).
 function chooseNear(r, margin, rnd) {
   const best = { m: r.move, s: r.score };
   if (Math.abs(r.score) > MATE - MAXPLY) return best;
@@ -457,12 +483,12 @@ export function think(fen, opts = {}) {
     const l = getBook().get(pos.hlo + ',' + pos.hhi), m = l && l[Math.floor(rnd() * l.length)];
     if (m && legal.includes(m)) return result(pos, legal, m, 0, 0);
   }
-  const cfg = level === 1 ? { maxDepth: rnd() < 0.5 ? 1 : 2, margin: INF }
-    : level === 2 ? { maxDepth: 4, margin: pos.full <= 10 ? 30 : 15, contempt: 10 }
+  const cfg = level === 1 ? { maxDepth: 1, margin: INF }
+    : level === 2 ? { maxDepth: rnd() < 0.5 ? 1 : 2, margin: INF }
     : { maxDepth: 64, margin: !hint && pos.full <= 6 ? 10 : 0, contempt: hint ? 0 : 15 };
   if (opts.maxDepth > 0) cfg.maxDepth = opts.maxDepth;
   const r = (searcher || (searcher = new Searcher())).search(pos, { ...cfg, history: historyKeys(opts.history, pos), timeMs: Math.max(1, time - (now() - t0)) });
-  const p = level === 1 ? chooseBeginner(r, rnd) : cfg.margin ? chooseNear(r, cfg.margin, rnd) : { m: r.move, s: r.score };
+  const p = level === 1 ? chooseNovice(r, rnd) : level === 2 ? chooseCasual(r, rnd) : cfg.margin ? chooseNear(r, cfg.margin, rnd) : { m: r.move, s: r.score };
   return result(pos, legal, p.m, p.s, r.depth);
 }
 function result(pos, legal, m, score, depth) {
