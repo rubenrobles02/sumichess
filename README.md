@@ -11,7 +11,7 @@ y sin cuentas.
   Las piezas llevan detalles dorados (cruz del rey, perlas de la dama, punta del alfil) para
   distinguirlas de un vistazo, y se puede hacer zoom.
 - Tablero 2D clásico con las figuras de los diagramas de ajedrez. Cada jugador elige 2D o 3D al
-  preparar la partida y puede cambiarlo en cualquier momento desde el menú.
+  preparar la partida y puede cambiarlo durante la partida con el botón 2D / 3D junto al tablero.
 - Reglas completas: enroque, captura al paso, coronación, jaque mate, ahogado, triple repetición,
   regla de los 50 movimientos, material insuficiente, tablas por acuerdo, abandono y revancha.
 - Contra la máquina con 3 niveles (Fácil, Medio, Difícil). El nivel cambia la fuerza de la

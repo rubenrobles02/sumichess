@@ -135,7 +135,7 @@
           <button class="opt" role="radio" data-val="3d">En 3D</button>
           <button class="opt" role="radio" data-val="2d">En 2D</button>
         </div>
-        <p class="help" id="view-help">Solo cambia cómo lo ves tú. Puedes cambiarlo durante la partida, en Menú.</p>
+        <p class="help" id="view-help">Solo cambia cómo lo ves tú. Puedes cambiarlo durante la partida con el botón 2D / 3D que hay junto al tablero.</p>
       </div>
     </div>
     <div class="dock"><button class="btn btn-primary btn-go" data-act="setup-go" id="setup-go">Empezar partida</button></div>
@@ -197,9 +197,12 @@
         <svg class="ink-spin" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20"/></svg>
         <p>Preparando el tablero…</p>
       </div>
-      <div class="zoom-ctl" id="zoom-ctl" hidden>
-        <button type="button" id="zoom-in" aria-label="Acercar el tablero"><svg class="ico" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
-        <button type="button" id="zoom-out" aria-label="Alejar el tablero" disabled><svg class="ico" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
+      <div class="board-ctl">
+        <button type="button" class="view-btn" id="view-btn" hidden></button>
+        <div class="zoom-ctl" id="zoom-ctl" hidden>
+          <button type="button" id="zoom-in" aria-label="Acercar el tablero"><svg class="ico" aria-hidden="true"><use href="#i-zoom-in"/></svg></button>
+          <button type="button" id="zoom-out" aria-label="Alejar el tablero" disabled><svg class="ico" aria-hidden="true"><use href="#i-zoom-out"/></svg></button>
+        </div>
       </div>
     </div>
     <div class="pbar" id="bar-opp">

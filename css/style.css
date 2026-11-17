@@ -235,17 +235,19 @@ button:disabled { cursor: default; }
   color: var(--muted); font-size: 1.05rem; text-align: center;
 }
 .board-loader p { margin: 0; }
-/* Zoom buttons: float in the corner of the board area (pinch and mouse wheel also zoom). */
-.zoom-ctl { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
-.zoom-ctl[hidden] { display: none; }
-.zoom-ctl button {
+/* Board buttons: float in the corner of the board area. 2D/3D switch, then zoom (pinch and mouse wheel also zoom). */
+.board-ctl { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.zoom-ctl { display: flex; flex-direction: column; gap: 8px; }
+.zoom-ctl[hidden], .view-btn[hidden] { display: none; }
+.board-ctl button {
   width: 46px; height: 46px; padding: 0; display: grid; place-items: center; border-radius: 50%;
   color: var(--ivory); background: rgba(27, 22, 19, 0.78); border: 1px solid var(--line);
   -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); cursor: pointer;
   transition: opacity 0.15s, transform 0.1s, border-color 0.15s;
 }
-.zoom-ctl button:active { transform: scale(0.93); border-color: var(--gold); }
-.zoom-ctl button:disabled { opacity: 0.32; cursor: default; }
+.board-ctl button:active { transform: scale(0.93); border-color: var(--gold); }
+.board-ctl button:disabled { opacity: 0.32; cursor: default; }
+.board-ctl .view-btn { font: inherit; font-weight: 800; font-size: 0.98rem; letter-spacing: 0.02em; color: var(--gold); border-color: var(--gold); }
 .ink-spin { width: 56px; height: 56px; animation: spin 1.6s linear infinite; }
 .ink-spin circle { fill: none; stroke: var(--gold); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 90 150; animation: ink 1.6s ease-in-out infinite; }
 

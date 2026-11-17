@@ -108,7 +108,11 @@ test('settings normalisation and help per level', () => {
   assert.equal(helpFor(2, 'ai').undo, 3);
   assert.equal(helpFor(3, 'ai').undo, 0);
   assert.equal(helpFor(1, 'online').undo, 0);
-  assert.equal(helpFor(3, 'online').dots, false);
+  // the dots are shown at every level; the other aids go away step by step
+  for (const mode of ['ai', 'online']) for (const lv of [1, 2, 3]) assert.equal(helpFor(lv, mode).dots, true);
+  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'ai').threats), [true, false, false]);
+  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'online').threats), [true, true, false]);
+  assert.deepEqual([1, 2, 3].map((lv) => helpFor(lv, 'online').hint), [true, false, false]);
 });
 
 // --- vs machine
@@ -196,7 +200,10 @@ test('vs AI: undo limits per level, undo while the machine thinks, clocks restor
     ctrl.newAIGame(S({ level: 3 }));
     await play(ctrl, 'e2', 'e4');
     assert.equal(ctrl.canUndo(), false);
-    assert.equal(ctrl.state().help.dots, false);
+    assert.equal(ctrl.state().help.dots, true);
+    ctrl.tap('g1');   // the squares the piece can go to are shown at this level too
+    assert.deepEqual(ctrl.board.highlights.legal.map((l) => l.to).sort(), ['e2', 'f3', 'h3']);
+    assert.equal(ctrl.board.highlights.threatened, undefined);
   }
   // While the machine is thinking only my move is taken back; the search is cancelled
   {

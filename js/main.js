@@ -101,12 +101,33 @@ function ensureBoard() {
       zout.onclick = () => b.zoomBy(1 / 1.5);
     }
     $('#zoom-ctl').hidden = !zoomable;
+    syncViewBtn();
     board.setPaused(document.hidden || cur.s !== 'game');
     return board;
   })();
   boardP.catch(() => { boardP = null; });
   return boardP;
 }
+
+/** The 2D/3D button next to the board: it names the view a tap switches to. */
+const CTL_ROOM = 62;   // button + margins
+function syncViewBtn() {
+  const btn = $('#view-btn'), to = boardKind === '2d' ? '3D' : '2D';
+  btn.hidden = !board;
+  btn.textContent = to;
+  btn.setAttribute('aria-label', `Ver el tablero en ${to}`);
+  fitBoard();
+}
+/** The 2D board fills the shorter side of its area: when that leaves no free margin for the buttons
+ *  (squarish areas, e.g. a tablet), keep a strip free below the board so they never cover a square. */
+function fitBoard() {
+  const wrap = $('#board-wrap'), W = wrap.clientWidth, H = wrap.clientHeight, side = Math.min(W, H);
+  const tight = boardKind === '2d' && W > 0 && (W - side) / 2 < CTL_ROOM && (H - side) / 2 < CTL_ROOM;
+  $('#board').style.bottom = tight ? `${CTL_ROOM}px` : '';
+}
+if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fitBoard).observe($('#board-wrap'));
+else addEventListener('resize', fitBoard);
+$('#view-btn').addEventListener('click', () => setView(currentView() === '2d' ? '3d' : '2d'));
 
 /** Remember the chosen view and, if a board is already built, swap it in place (also mid-game). */
 let viewJob = Promise.resolve();
@@ -125,6 +146,7 @@ function setView(v) {
     try { old.dispose(); } catch (err) { console.warn(err); }
     $('#board').innerHTML = '';
     $('#zoom-ctl').hidden = true;
+    $('#view-btn').hidden = true;
     const b = await ensureBoard();
     if (ctrl) ctrl.attachBoard(b);
     if (viewPref() === '3d' && boardKind !== '3d') ui.toast('El tablero 3D no está disponible en este dispositivo.');

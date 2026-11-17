@@ -51,12 +51,12 @@ const LEVEL_HELP = {
   ai: {
     1: 'La máquina juega como un principiante: se despista y regala piezas. Ves adónde puede ir cada pieza, te avisa de las piezas en peligro, tienes pistas y puedes deshacer.',
     2: 'La máquina juega con cuidado, pero comete errores. Ves adónde puede ir cada pieza y puedes deshacer 3 veces.',
-    3: 'La máquina juega fuerte. Sin ayudas.',
+    3: 'La máquina juega fuerte. Ves adónde puede ir cada pieza, pero no hay pistas ni se puede deshacer.',
   },
   online: {
-    1: 'Con ayudas: ves adónde puede ir cada pieza, las piezas en peligro y puedes pedir pistas.',
-    2: 'Ves adónde puede ir cada pieza.',
-    3: 'Sin ayudas, como en un torneo.',
+    1: 'Con todas las ayudas: ves adónde puede ir cada pieza, las piezas en peligro y puedes pedir pistas.',
+    2: 'Ves adónde puede ir cada pieza y las piezas en peligro.',
+    3: 'Solo ves adónde puede ir cada pieza.',
   },
 };
 
