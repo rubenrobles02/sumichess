@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110f">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Ajedrez en 3D para jugar contra la máquina o con un amigo.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SumiChess">
+<meta name="format-detection" content="telephone=no">
+<title>SumiChess</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="stylesheet" href="./css/style.css">
+<link rel="modulepreload" href="./js/main.js">
+<link rel="modulepreload" href="./js/ui.js">
+<link rel="modulepreload" href="./js/sound.js">
+<script type="module" src="./js/main.js"></script>
+</head>
+<body data-screen="home">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.1V16h5v-.1c0-.8.4-1.6 1.1-2.1A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H10"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4"/><path d="M5 4.5h12l-2.5 4.25L17 13H5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-again" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-result" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20.5h7M10 17h4"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 12.5V20h14v-7.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2"/><path d="M15.5 8.5V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9.5a1 1 0 0 0 1 1h3.5"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M8 20V4M8 4L4.5 7.5M8 4l3.5 3.5M16 4v16M16 20l-3.5-3.5M16 20l3.5-3.5"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01"/></symbol>
+  </defs>
+</svg>
+
+<main id="app">
+
+  <!-- --- Inicio -->
+  <section class="screen home" data-screen="home" aria-labelledby="home-title">
+    <div class="home-hero">
+      <svg class="enso" viewBox="0 0 240 240" aria-hidden="true">
+        <defs>
+          <filter id="brush" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="7"/>
+            <feDisplacementMap in="SourceGraphic" scale="7"/>
+          </filter>
+          <mask id="enso-gap"><rect width="240" height="240" fill="#fff"/><path d="M120 120L262 40 226 -14z" fill="#000"/></mask>
+        </defs>
+        <path filter="url(#brush)" mask="url(#enso-gap)" fill="currentColor" fill-rule="evenodd"
+          d="M20 120a100 100 0 1 0 200 0a100 100 0 1 0-200 0zM37 113a89 89 0 1 0 178 0a89 89 0 1 0-178 0z"/>
+      </svg>
+      <h1 class="wordmark" id="home-title">SumiChess<span class="seal" aria-hidden="true">墨</span></h1>
+      <p class="tagline">Ajedrez sin prisas, en tu mano.</p>
+    </div>
+    <div class="home-side">
+      <div class="home-actions">
+        <button class="btn btn-continue" data-act="continue" id="btn-continue" hidden>
+          <span class="btn-text"><span class="btn-title">Continuar partida</span><span class="btn-sub" id="continue-sub">Contra la máquina</span></span>
+        </button>
+        <button class="btn btn-primary" data-act="play-ai">
+          <span class="btn-glyph" aria-hidden="true">♚&#xFE0E;</span>
+          <span class="btn-text"><span class="btn-title">Jugar contra la máquina</span><span class="btn-sub">Tú eliges lo difícil que sea</span></span>
+        </button>
+        <button class="btn" data-act="play-online">
+          <span class="btn-glyph" aria-hidden="true">♞&#xFE0E;</span>
+          <span class="btn-text"><span class="btn-title">Jugar con un amigo</span><span class="btn-sub">Cada uno desde su teléfono</span></span>
+        </button>
+      </div>
+      <div class="home-foot">
+        <button class="pill" data-act="sound" aria-pressed="true">
+          <svg class="ico"><use href="#i-sound"/></svg><span class="sound-label">Sonido activado</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- --- Preparar partida -->
+  <section class="screen page setup" data-screen="setup" aria-labelledby="setup-title" hidden>
+    <header class="topbar"><button class="back" data-act="back"><svg class="ico"><use href="#i-back"/></svg>Volver</button></header>
+    <h2 class="title" id="setup-title">Contra la máquina</h2>
+    <p class="lead" id="setup-lead" hidden>Tu amigo jugará con estas mismas reglas.</p>
+    <div class="form">
+      <div class="field" role="radiogroup" aria-labelledby="lbl-level">
+        <h3 class="label" id="lbl-level">Nivel</h3>
+        <div class="opts opts-3" data-key="level">
+          <button class="opt" role="radio" data-val="1">Fácil</button>
+          <button class="opt" role="radio" data-val="2">Medio</button>
+          <button class="opt" role="radio" data-val="3">Difícil</button>
+        </div>
+        <p class="help" id="level-help"></p>
+      </div>
+      <div class="field" role="radiogroup" aria-labelledby="lbl-turn">
+        <h3 class="label" id="lbl-turn">Tiempo por turno</h3>
+        <div class="opts opts-3" data-key="turnSec">
+          <button class="opt" role="radio" data-val="0">Sin límite</button>
+          <button class="opt" role="radio" data-val="30">30 s</button>
+          <button class="opt" role="radio" data-val="60">1 min</button>
+          <button class="opt" role="radio" data-val="120">2 min</button>
+          <button class="opt" role="radio" data-val="300">5 min</button>
+        </div>
+      </div>
+      <div class="field" role="radiogroup" aria-labelledby="lbl-game">
+        <h3 class="label" id="lbl-game">Tiempo total por jugador</h3>
+        <div class="opts opts-3" data-key="gameMin">
+          <button class="opt" role="radio" data-val="0">Sin límite</button>
+          <button class="opt" role="radio" data-val="5">5 min</button>
+          <button class="opt" role="radio" data-val="10">10 min</button>
+          <button class="opt" role="radio" data-val="15">15 min</button>
+          <button class="opt" role="radio" data-val="30">30 min</button>
+          <button class="opt" role="radio" data-val="60">60 min</button>
+        </div>
+      </div>
+      <div class="field" role="radiogroup" aria-labelledby="lbl-color" id="field-color">
+        <h3 class="label" id="lbl-color">Tus piezas</h3>
+        <div class="opts opts-3" data-key="color">
+          <button class="opt" role="radio" data-val="w"><span class="disc w" aria-hidden="true"></span>Blancas</button>
+          <button class="opt" role="radio" data-val="b"><span class="disc b" aria-hidden="true"></span>Negras</button>
+          <button class="opt" role="radio" data-val="random">Al azar</button>
+        </div>
+      </div>
+    </div>
+    <div class="dock"><button class="btn btn-primary btn-go" data-act="setup-go" id="setup-go">Empezar partida</button></div>
+  </section>
+
+  <!-- --- Jugar con un amigo -->
+  <section class="screen page online" data-screen="online" aria-labelledby="online-title" hidden>
+    <header class="topbar"><button class="back" data-act="back"><svg class="ico"><use href="#i-back"/></svg>Volver</button></header>
+    <h2 class="title" id="online-title">Jugar con un amigo</h2>
+    <p class="lead">Uno de los dos crea una sala y le envía el código al otro.</p>
+    <div class="field">
+      <label class="label" for="name-input">Tu nombre <span class="opt-note">(si quieres)</span></label>
+      <input id="name-input" class="text-input" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="done" placeholder="Así te verá tu amigo">
+    </div>
+    <div class="stack">
+      <button class="btn btn-primary" data-act="create-room">
+        <span class="btn-text"><span class="btn-title">Crear una sala</span><span class="btn-sub">Eliges las reglas y envías la invitación</span></span>
+      </button>
+      <button class="btn" data-act="join-room">
+        <span class="btn-text"><span class="btn-title">Unirme a una sala</span><span class="btn-sub">Escribe el código que te han enviado</span></span>
+      </button>
+    </div>
+  </section>
+
+  <!-- --- Sala creada (anfitrión) -->
+  <section class="screen page room" data-screen="room" aria-labelledby="room-title" hidden>
+    <header class="topbar"><button class="back" data-act="back"><svg class="ico"><use href="#i-back"/></svg>Cancelar</button></header>
+    <h2 class="title" id="room-title">Tu sala</h2>
+    <p class="lead">Envía este código a tu amigo para que entre:</p>
+    <div class="code" id="room-code" aria-live="polite"></div>
+    <div class="stack">
+      <button class="btn btn-primary btn-center" data-act="share" id="btn-share"><svg class="ico"><use href="#i-share"/></svg>Compartir invitación</button>
+      <button class="btn btn-center" data-act="copy" id="btn-copy"><svg class="ico"><use href="#i-copy"/></svg>Copiar enlace</button>
+    </div>
+    <div class="status" id="room-status" aria-live="polite"><span class="dot"></span><span class="status-text">Preparando la sala…</span></div>
+    <button class="btn btn-center" data-act="room-retry" id="room-retry" hidden>Intentar otra vez</button>
+    <p class="rules" id="room-rules"></p>
+  </section>
+
+  <!-- --- Unirme a una sala -->
+  <section class="screen page join" data-screen="join" aria-labelledby="join-title" hidden>
+    <header class="topbar"><button class="back" data-act="back"><svg class="ico"><use href="#i-back"/></svg>Volver</button></header>
+    <h2 class="title" id="join-title">Unirme a una sala</h2>
+    <form class="field" id="join-form" autocomplete="off">
+      <label class="label" for="code-input">Código de la sala</label>
+      <input id="code-input" class="code-input" type="text" inputmode="text" maxlength="9" autocapitalize="characters"
+        autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="·····" aria-describedby="join-status">
+      <p class="help">Son 5 letras o números. Da igual mayúsculas o minúsculas.</p>
+      <button class="btn btn-primary btn-center" type="submit" id="join-go">Entrar en la sala</button>
+    </form>
+    <div class="status" id="join-status" aria-live="polite" hidden><span class="dot"></span><span class="status-text"></span></div>
+  </section>
+
+  <!-- --- Partida -->
+  <section class="screen game" data-screen="game" aria-label="Partida" hidden>
+    <div class="board-wrap" id="board-wrap">
+      <div class="board" id="board"></div>
+      <div class="board-loader" id="board-loader" hidden>
+        <svg class="ink-spin" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20"/></svg>
+        <p>Preparando el tablero…</p>
+      </div>
+    </div>
+    <div class="pbar" id="bar-opp">
+      <span class="disc" aria-hidden="true"></span>
+      <div class="who"><div class="name"></div><div class="sub"><span class="pstat"></span><span class="caps"></span></div></div>
+      <div class="clock" hidden><span class="clock-main"></span><span class="clock-turn"></span></div>
+      <div class="tt" hidden><i></i></div>
+    </div>
+    <div class="moves" id="moves-wide" aria-label="Jugadas"></div>
+    <div class="pbar me" id="bar-me">
+      <span class="disc" aria-hidden="true"></span>
+      <div class="who"><div class="name"></div><div class="sub"><span class="pstat"></span><span class="caps"></span></div></div>
+      <div class="clock" hidden><span class="clock-main"></span><span class="clock-turn"></span></div>
+      <div class="tt" hidden><i></i></div>
+    </div>
+    <nav class="actions" id="actions" aria-label="Acciones">
+      <button class="act" data-act="hint" id="a-hint"><svg class="ico"><use href="#i-hint"/></svg><span>Pista</span></button>
+      <button class="act" data-act="undo" id="a-undo"><svg class="ico"><use href="#i-undo"/></svg><span>Deshacer</span><b class="badge" hidden></b></button>
+      <button class="act" data-act="draw" id="a-draw"><span class="half" aria-hidden="true">½</span><span>Tablas</span></button>
+      <button class="act" data-act="resign" id="a-resign"><svg class="ico"><use href="#i-flag"/></svg><span>Rendirse</span></button>
+      <button class="act" data-act="result" id="a-result" hidden><svg class="ico"><use href="#i-result"/></svg><span>Resultado</span></button>
+      <button class="act act-gold" data-act="rematch" id="a-rematch" hidden><svg class="ico"><use href="#i-again"/></svg><span>Revancha</span></button>
+      <button class="act" data-act="menu" id="a-menu"><svg class="ico"><use href="#i-menu"/></svg><span>Menú</span></button>
+    </nav>
+    <div class="overlay" id="reconnect" role="alertdialog" aria-live="assertive" hidden>
+      <div class="overlay-card">
+        <svg class="ink-spin" viewBox="0 0 50 50" aria-hidden="true"><circle cx="25" cy="25" r="20"/></svg>
+        <h3 class="overlay-title">Reconectando con tu amigo…</h3>
+        <p class="overlay-text">La partida está en pausa y los relojes están parados.</p>
+        <div class="stack overlay-actions"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="sheets"></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<noscript><p class="noscript">SumiChess necesita JavaScript para funcionar.</p></noscript>
+</body>
+</html>

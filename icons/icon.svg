@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%">
+      <stop offset="0" stop-color="#3a2d24"/>
+      <stop offset="1" stop-color="#14110f"/>
+    </radialGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbf4e6"/>
+      <stop offset="1" stop-color="#d9c9ab"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="178" fill="none" stroke="#d9a441" stroke-width="6" opacity=".85"/>
+  <g fill="url(#ivory)">
+    <!-- king: cross, head, collar, body, base -->
+    <rect x="247" y="112" width="18" height="52" rx="4"/>
+    <rect x="232" y="126" width="48" height="16" rx="4"/>
+    <path d="M214 176c0-12 18-20 42-20s42 8 42 20c0 22-14 40-22 52h-40c-8-12-22-30-22-52z"/>
+    <rect x="212" y="226" width="88" height="18" rx="9"/>
+    <path d="M226 244h60c4 50 16 82 34 104H192c18-22 30-54 34-104z"/>
+    <rect x="176" y="346" width="160" height="24" rx="12"/>
+    <rect x="160" y="370" width="192" height="30" rx="12"/>
+  </g>
+</svg>
