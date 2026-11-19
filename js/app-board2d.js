@@ -37,33 +37,182 @@ function parseBoard(board) {
   return map;
 }
 
-// Pieces and squares are painted into <canvas> elements, not CSS backgrounds: the "dark mode for
-// web pages" of some phone browsers (Samsung Internet, Chrome's forced dark) recolours CSS colours
-// and images, which turned the black pieces white. Canvas pixels are left alone, as in the 3D board.
-const SPRITE = 160;                     // px per piece sprite (enough for 3x screens)
+// Pieces are drawn by WebGL on one canvas over the board, not as CSS backgrounds or 2D canvases:
+// the "dark mode for web pages" of some phone browsers (Samsung Internet, Chrome's forced dark)
+// recolours CSS colours and black-and-white images, which turned the black pieces white or grey.
+// WebGL output is left alone, as in the 3D board. The piece <div>s stay as invisible placeholders:
+// CSS still animates them and the renderer copies their on-screen boxes every frame.
+const SPRITE = 256;                     // px per piece texture (power of two for mipmaps)
 const sprites = {};                     // 'wK' -> HTMLImageElement once decoded
-const waiting = new Set();              // canvases to paint when their image arrives
+const spriteListeners = new Set();      // renderers to redraw when an image arrives
 function loadSprites() {
   if (loadSprites.done) return;
   loadSprites.done = true;
   for (const [name, inner] of Object.entries(PIECES)) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWBOX}" width="${SPRITE}" height="${SPRITE}">${inner}</svg>`;
     const img = new Image();
-    img.onload = () => {
-      sprites[name] = img;
-      for (const cv of [...waiting]) if (cv.dataset.pc === name) { waiting.delete(cv); paintPiece(cv, name); }
-    };
+    img.onload = () => { sprites[name] = img; for (const fn of spriteListeners) fn(); };
     img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
 }
-function paintPiece(cv, name) {
-  cv.dataset.pc = name;
-  const img = sprites[name];
-  if (!img) { waiting.add(cv); return; }
-  waiting.delete(cv);
-  const g = cv.getContext('2d');
-  g.clearRect(0, 0, SPRITE, SPRITE);
-  g.drawImage(img, 0, 0, SPRITE, SPRITE);
+
+const VS = `attribute vec2 a;uniform vec4 r;varying vec2 v;
+void main(){v=a;vec2 p=r.xy+a*r.zw;gl_Position=vec4(p.x*2.0-1.0,1.0-p.y*2.0,0.0,1.0);}`;
+const FS = `precision mediump float;uniform sampler2D t;uniform float o;uniform float sh;varying vec2 v;
+void main(){vec4 c=texture2D(t,v);gl_FragColor=sh>0.5?vec4(0.0,0.0,0.0,c.a*0.42*o):c*o;}`;
+
+// Draws every piece at its placeholder's box: WebGL when available, plain 2D canvas otherwise.
+class PieceRenderer {
+  constructor(layer) {
+    this.layer = layer;
+    this.raf = 0;
+    this._until = 0;
+    this.kick = this.kick.bind(this);
+    this._mount(true);
+    spriteListeners.add(this.kick);
+    this.mo = new MutationObserver(this.kick);
+    this.mo.observe(layer, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'style', 'data-pc'] });
+  }
+
+  // (re)create the canvas; after a lost WebGL context fall back to the 2D API
+  _mount(tryGL) {
+    const cv = document.createElement('canvas');
+    cv.className = 'b2d-gl';
+    if (this.cv) this.cv.replaceWith(cv); else this.layer.appendChild(cv);
+    this.cv = cv;
+    this.gl = null; this.g = null; this.tex = {};
+    if (tryGL) {
+      try { this._initGL(); } catch (err) { console.warn('2D board: WebGL failed, using canvas', err); this.gl = null; }
+    }
+    if (!this.gl) { this.g = cv.getContext('2d'); return; }
+    cv.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      if (this.disposed) return;
+      this._mount(false);
+      this.kick();
+    });
+  }
+
+  _initGL() {
+    const gl = this.cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!gl) return;
+    const sh = (type, src) => {
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const a = gl.getAttribLocation(prog, 'a');
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+    this.u = { r: gl.getUniformLocation(prog, 'r'), o: gl.getUniformLocation(prog, 'o'), sh: gl.getUniformLocation(prog, 'sh') };
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    this.gl = gl;
+  }
+
+  _texture(name) {
+    if (this.tex[name]) return this.tex[name];
+    const img = sprites[name];
+    if (!img) return null;
+    const gl = this.gl;
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return (this.tex[name] = t);
+  }
+
+  // Redraw on the next frame and keep redrawing while the pieces' CSS transitions/animations run.
+  kick() {
+    if (this.disposed) return;
+    this._until = Math.max(this._until, performance.now() + 450);
+    if (!this.raf) this.raf = requestAnimationFrame(() => this._frame());
+  }
+
+  _frame() {
+    this.raf = 0;
+    if (this.disposed) return;
+    try { this.draw(); } catch (err) { console.error(err); }
+    let busy = performance.now() < this._until;
+    if (!busy && this.layer.getAnimations) busy = this.layer.getAnimations({ subtree: true }).some((a) => a.playState === 'running');
+    if (busy) this.raf = requestAnimationFrame(() => this._frame());
+  }
+
+  draw() {
+    const box = this.layer.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const W = Math.round(box.width * dpr), H = Math.round(box.height * dpr);
+    if (this.cv.width !== W || this.cv.height !== H) { this.cv.width = W; this.cv.height = H; }
+    const items = [];
+    for (const el of this.layer.children) {
+      if (!el.dataset.pc) continue;
+      const r = el.getBoundingClientRect();
+      const o = Math.min(1, +getComputedStyle(el).opacity);
+      if (!r.width || !(o > 0)) continue;
+      items.push({ name: el.dataset.pc, x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, o,
+        top: el.classList.contains('mv') || el.classList.contains('up') ? 1 : 0 });
+    }
+    items.sort((a, b) => a.top - b.top);
+    const shadow = (box.width / 8) * 0.025;   // drop shadow offset, as the old CSS filter
+    const gl = this.gl;
+    if (gl) {
+      gl.viewport(0, 0, W, H);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const rect = (x, y, w, h) => gl.uniform4f(this.u.r, x / box.width, y / box.height, w / box.width, h / box.height);
+      for (const it of items) {
+        const t = this._texture(it.name);
+        if (!t) continue;
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.uniform1f(this.u.o, it.o);
+        gl.uniform1f(this.u.sh, 1);
+        rect(it.x, it.y + shadow, it.w, it.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        gl.uniform1f(this.u.sh, 0);
+        rect(it.x, it.y, it.w, it.h);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+    } else if (this.g) {
+      const g = this.g;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, W, H);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      g.shadowOffsetY = shadow * dpr;
+      g.shadowBlur = shadow * dpr;
+      for (const it of items) {
+        const img = sprites[it.name];
+        if (!img) continue;
+        g.globalAlpha = it.o;
+        g.drawImage(img, it.x, it.y, it.w, it.h);
+      }
+      g.globalAlpha = 1;
+    }
+  }
+
+  dispose() {
+    this.disposed = true;
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.mo.disconnect();
+    spriteListeners.delete(this.kick);
+    if (this.gl) { const ext = this.gl.getExtension('WEBGL_lose_context'); if (ext) ext.loseContext(); }
+    this.gl = null;
+  }
 }
 // 8x8 pixels, one per square, stretched without smoothing. Top-left is always a light square.
 function boardCanvas() {
@@ -120,6 +269,7 @@ export class Board2D {
     this.layer.className = 'b2d-pieces';
     this.layer.setAttribute('aria-hidden', 'true');
     el.appendChild(this.layer);
+    this.renderer = new PieceRenderer(this.layer);
 
     this._onClick = (e) => {
       const c = e.target.closest && e.target.closest('[data-sq]');
@@ -133,6 +283,7 @@ export class Board2D {
     this.ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.resize()) : null;
     if (this.ro) this.ro.observe(container);
     this.resize();
+    this.renderer.kick();
     this.ready = Promise.resolve();
   }
 
@@ -170,17 +321,14 @@ export class Board2D {
   _create(type, color, sq) {
     const el = document.createElement('div');
     el.className = 'pc';
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = SPRITE;
-    el.appendChild(cv);
-    paintPiece(cv, `${color}${type.toUpperCase()}`);
-    const p = { el, cv, type, color, square: sq };
+    el.dataset.pc = `${color}${type.toUpperCase()}`;
+    const p = { el, type, color, square: sq };
     this._place(p);
     this.layer.appendChild(el);
     return p;
   }
 
-  _remove(p) { waiting.delete(p.cv); p.el.remove(); if (this._sel === p) this._sel = null; }
+  _remove(p) { p.el.remove(); if (this._sel === p) this._sel = null; }
 
   _fadeOut(p, delay = 0) {
     const go = () => p.el.classList.add('out');
@@ -301,7 +449,7 @@ export class Board2D {
     const promote = () => {
       if (!promoType || p.type === promoType) return;
       p.type = promoType;
-      paintPiece(p.cv, `${p.color}${promoType.toUpperCase()}`);
+      p.el.dataset.pc = `${p.color}${promoType.toUpperCase()}`;
     };
 
     if (!this._canAnimate()) {
@@ -417,6 +565,7 @@ export class Board2D {
     const cell = Math.max(20, Math.floor((Math.min(r.width, r.height) - 2 * BORDER - 6) / 8));
     this.el.style.width = this.el.style.height = `${cell * 8}px`;
     this.el.style.fontSize = `${cell}px`;
+    if (this.renderer) this.renderer.kick();
   }
 
   dispose() {
@@ -426,7 +575,7 @@ export class Board2D {
     if (this.ro) this.ro.disconnect();
     this.el.removeEventListener('click', this._onClick);
     this.el.remove();
-    for (const p of this._pieces.values()) waiting.delete(p.cv);
+    this.renderer.dispose();
     this._pieces.clear();
     this.onSquareTap = null;
   }
