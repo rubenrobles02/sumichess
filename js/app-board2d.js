@@ -37,18 +37,46 @@ function parseBoard(board) {
   return map;
 }
 
-// One <style> with the 12 piece images, shared by every board instance.
-function ensurePieceStyle() {
-  if (document.getElementById('b2d-piece-style')) return;
-  const st = document.createElement('style');
-  st.id = 'b2d-piece-style';
-  let css = '';
+// Pieces and squares are painted into <canvas> elements, not CSS backgrounds: the "dark mode for
+// web pages" of some phone browsers (Samsung Internet, Chrome's forced dark) recolours CSS colours
+// and images, which turned the black pieces white. Canvas pixels are left alone, as in the 3D board.
+const SPRITE = 160;                     // px per piece sprite (enough for 3x screens)
+const sprites = {};                     // 'wK' -> HTMLImageElement once decoded
+const waiting = new Set();              // canvases to paint when their image arrives
+function loadSprites() {
+  if (loadSprites.done) return;
+  loadSprites.done = true;
   for (const [name, inner] of Object.entries(PIECES)) {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWBOX}">${inner}</svg>`;
-    css += `.b2d .pc.${name}{background-image:url("data:image/svg+xml,${encodeURIComponent(svg)}")}\n`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEWBOX}" width="${SPRITE}" height="${SPRITE}">${inner}</svg>`;
+    const img = new Image();
+    img.onload = () => {
+      sprites[name] = img;
+      for (const cv of [...waiting]) if (cv.dataset.pc === name) { waiting.delete(cv); paintPiece(cv, name); }
+    };
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
-  st.textContent = css;
-  document.head.appendChild(st);
+}
+function paintPiece(cv, name) {
+  cv.dataset.pc = name;
+  const img = sprites[name];
+  if (!img) { waiting.add(cv); return; }
+  waiting.delete(cv);
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, SPRITE, SPRITE);
+  g.drawImage(img, 0, 0, SPRITE, SPRITE);
+}
+// 8x8 pixels, one per square, stretched without smoothing. Top-left is always a light square.
+function boardCanvas() {
+  const cv = document.createElement('canvas');
+  cv.className = 'b2d-bg';
+  cv.width = cv.height = 8;
+  cv.setAttribute('aria-hidden', 'true');
+  const g = cv.getContext('2d');
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    g.fillStyle = (x + y) % 2 ? '#a9764c' : '#ecd6b0';
+    g.fillRect(x, y, 1, 1);
+  }
+  return cv;
 }
 
 export class Board2D {
@@ -63,12 +91,13 @@ export class Board2D {
     this._sel = null;              // piece drawn slightly larger (selected)
     this._pending = [];            // running animations: { timer, fn }
     this._timers = new Set();
-    ensurePieceStyle();
+    loadSprites();
 
     const el = this.el = document.createElement('div');
     el.className = 'b2d';
     el.setAttribute('role', 'grid');
     el.setAttribute('aria-label', 'Tablero');
+    el.appendChild(boardCanvas());
     this.cells = {};
     for (let r = 0; r < 8; r++) {
       for (let f = 0; f < 8; f++) {
@@ -140,14 +169,18 @@ export class Board2D {
   // ---------------------------------------------------------------- pieces
   _create(type, color, sq) {
     const el = document.createElement('div');
-    el.className = `pc ${color}${type.toUpperCase()}`;
-    const p = { el, type, color, square: sq };
+    el.className = 'pc';
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = SPRITE;
+    el.appendChild(cv);
+    paintPiece(cv, `${color}${type.toUpperCase()}`);
+    const p = { el, cv, type, color, square: sq };
     this._place(p);
     this.layer.appendChild(el);
     return p;
   }
 
-  _remove(p) { p.el.remove(); if (this._sel === p) this._sel = null; }
+  _remove(p) { waiting.delete(p.cv); p.el.remove(); if (this._sel === p) this._sel = null; }
 
   _fadeOut(p, delay = 0) {
     const go = () => p.el.classList.add('out');
@@ -268,8 +301,7 @@ export class Board2D {
     const promote = () => {
       if (!promoType || p.type === promoType) return;
       p.type = promoType;
-      p.el.classList.remove(`${p.color}P`);
-      p.el.classList.add(`${p.color}${promoType.toUpperCase()}`);
+      paintPiece(p.cv, `${p.color}${promoType.toUpperCase()}`);
     };
 
     if (!this._canAnimate()) {
@@ -394,6 +426,7 @@ export class Board2D {
     if (this.ro) this.ro.disconnect();
     this.el.removeEventListener('click', this._onClick);
     this.el.remove();
+    for (const p of this._pieces.values()) waiting.delete(p.cv);
     this._pieces.clear();
     this.onSquareTap = null;
   }
