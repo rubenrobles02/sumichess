@@ -9,11 +9,17 @@
 //   · 'peer-left' · 'opponent-move' (move) · 'resumed' (undo after the end)
 //   · 'chat' ({id, mine, text, at})
 //
+// --- TAKEBACK WINDOW (online, room rule settings.rollback)
+// After each of my moves the move is shown on my board but NOT sent for `takebackMs`: I can take it
+// back (rollbackMove) or pass the turn at once (confirmMove); when the time is up it is confirmed.
+// My clock is frozen during the window, so it never costs time. Nothing changes in the protocol:
+// the opponent simply receives the move when it is confirmed (their flag grace covers the window).
+//
 // --- ONLINE PROTOCOL (v1)
 // JSON objects sent with NetSession.send(); field `t` is the type. Colours are absolute ('w'|'b').
 // Moves travel as {from,to,promotion}; lists of moves as UCI strings ('e2e4', 'e7e8q').
 //   hello         {t, v:1, name}           sent on every peer → present; opponent's display name
-//   start         {t, gameId, gameNo, settings:{level,turnSec,gameMin}, hostColor}
+//   start         {t, gameId, gameNo, settings:{level,turnSec,gameMin,color,rollback}, hostColor}
 //                 host → guest: a new game begins (first game: the host's chosen colour from
 //                 settings.color, 'random' = coin toss; each rematch: gameNo+1 and colours swapped).
 //                 The guest always adopts it.
@@ -57,6 +63,7 @@ export const GAME_OPTIONS = [0, 5, 10, 15, 30, 60];      // minutes per player, 
 export const CHAT_MAX = 140;
 export const CHAT_KEEP = 100;                            // lines kept in memory
 export const cleanChat = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX);
+export const TAKEBACK_MS = 3000;                         // takeback window after each move (rule "Retroceder")
 export const LEVEL_NAMES = { 1: 'Fácil', 2: 'Medio', 3: 'Difícil' };
 
 export function normalizeSettings(s = {}) {
@@ -66,6 +73,7 @@ export function normalizeSettings(s = {}) {
     turnSec: TURN_OPTIONS.includes(+s.turnSec) ? +s.turnSec : 0,
     gameMin: GAME_OPTIONS.includes(+s.gameMin) ? +s.gameMin : 0,
     color: ['w', 'b', 'random'].includes(s.color) ? s.color : 'w',
+    rollback: s.rollback === true || s.rollback === 1 || s.rollback === '1',
   };
 }
 
@@ -133,7 +141,7 @@ export class GameController extends Emitter {
       random: Math.random,
       storage: ls, sound: null, getAI: null, Chess: null,
       minThinkMs: 600, tickMs: 200, awayMs: 90000, flagGraceMs: 3000,
-      animTimeoutMs: 3000, aiDrawDelayMs: 900, resetAnimMs: 400,
+      animTimeoutMs: 3000, aiDrawDelayMs: 900, resetAnimMs: 400, takebackMs: TAKEBACK_MS,
       ...deps,
     };
     if (!this.d.Chess) throw new Error('GameController: deps.Chess is required');
@@ -163,6 +171,8 @@ export class GameController extends Emitter {
   }
 
   _resetFlags() {
+    this._clearTakebackTimer();
+    this.takeback = null;    // {mv, until}: my last move, still waiting in its takeback window
     this.result = null;
     this.pendingEnd = false;
     this.selected = null;
@@ -389,23 +399,87 @@ export class GameController extends Emitter {
   _localMove(m) {
     this.selected = null;
     this._clearHint();
-    const mv = this._apply(m);
+    const hold = this._takebackOn();
+    const mv = this._apply(m, { hold });
     if (!mv) { this._sync(); return; }
-    if (this.mode === 'online') {
-      this._send({ t: 'move', gameId: this.gameId, n: this.moves.length - 1, from: mv.from, to: mv.to,
-        promotion: mv.promotion, clocks: this.clock.values() });
-    }
+    if (hold) this._openTakeback(mv);
+    else if (this.mode === 'online') this._sendMove(mv);
     this._play(mv);
   }
 
+  _sendMove(mv) {
+    this._send({ t: 'move', gameId: this.gameId, n: this.moves.indexOf(mv), from: mv.from, to: mv.to,
+      promotion: mv.promotion, clocks: this.clock.values() });
+  }
+
+  // --- takeback window (online rule "Retroceder")
+  _takebackOn() { return this.mode === 'online' && !!(this.settings && this.settings.rollback); }
+
+  _openTakeback(mv) {
+    const epoch = this.epoch, ms = Math.max(0, this.d.takebackMs);
+    this.takeback = { mv, until: this.d.now() + ms };
+    this._clearTakebackTimer();
+    this.takebackTimer = this.d.setTimeout(() => {
+      this.takebackTimer = null;
+      if (epoch === this.epoch && this.takeback && this.takeback.mv === mv) this.confirmMove();
+    }, ms);
+  }
+
+  _clearTakebackTimer() {
+    if (this.takebackTimer != null) { this.d.clearTimeout(this.takebackTimer); this.takebackTimer = null; }
+  }
+
+  canRollback() { return !!(this.takeback && this.chess && !this.result); }
+
+  /** "Pasar turno": the move in its takeback window is final — send it and hand over the clock. */
+  confirmMove() {
+    const tb = this.takeback;
+    if (!tb || !this.chess || this.result) return false;
+    this._clearTakebackTimer();
+    this.takeback = null;
+    if (this._detectEnd()) { this.pendingEnd = true; this.clock.pause(); }
+    else { this.clock.start(this.chess.turn()); if (this.holds.size) this.clock.pause(); }
+    this._sendMove(tb.mv);
+    if (!this.anims) this._settle();
+    else this._sync();
+    return true;
+  }
+
+  /** "Retroceder": take back the move in its takeback window (the opponent never saw it). */
+  rollbackMove() {
+    if (!this.canRollback()) return false;
+    this._dropTakeback();
+    this.sound('undo');
+    this._sync();
+    return true;
+  }
+
+  /** Undo the move in its window: engine, list and board; my clock goes on where it stopped. */
+  _dropTakeback() {
+    const tb = this.takeback;
+    if (!tb) return;
+    this._clearTakebackTimer();
+    this.takeback = null;
+    if (this.moves[this.moves.length - 1] === tb.mv) { this.chess.undo(); this.moves.pop(); }
+    this.selected = null;
+    this.pendingEnd = false;
+    this.warnSec = null;
+    this._runClock();
+    this._resetBoard();
+  }
+
   /** Apply a move to the engine + clocks (no animation). Returns the Move or null. */
-  _apply(m) {
+  _apply(m, { hold = false } = {}) {
     const c = this.chess;
     let mv = null;
     try { mv = c.move({ from: m.from, to: m.to, promotion: m.promotion || undefined }); } catch { mv = null; }
     if (!mv) return null;
     this.moves.push(mv);
     this.warnSec = null;
+    if (hold) {                 // takeback window: my clock just stops; confirmMove() hands it over
+      this.clock.pause();
+      return mv;
+    }
     if (this._detectEnd()) {
       this.pendingEnd = true;
       this.clock.pause();
@@ -454,7 +528,7 @@ export class GameController extends Emitter {
 
   _settle() {
     if (!this.chess) return;
-    if (this.result) { this._sync(); return; }
+    if (this.result || this.takeback) { this._sync(); return; }
     const end = this._detectEnd();
     if (end) { this._end(end); return; }
     this.pendingEnd = false;
@@ -482,6 +556,7 @@ export class GameController extends Emitter {
 
   _end(result) {
     if (!this.chess || this.result) return;
+    if (this.takeback) this._dropTakeback(); // never sent: the game ends without it
     this.result = { winner: result.winner || null, reason: result.reason, loser: result.loser || null };
     this.pendingEnd = false;
     this._stopActivity();
@@ -653,7 +728,7 @@ export class GameController extends Emitter {
 
   // --- draw / resign / rematch
   canDraw() {
-    return !!(this.chess && !this.result && !this.pendingEnd && !this.drawPending &&
+    return !!(this.chess && !this.result && !this.pendingEnd && !this.drawPending && !this.takeback &&
       (this.mode === 'ai' || this.peerPresent));
   }
 
@@ -736,7 +811,7 @@ export class GameController extends Emitter {
   }
 
   _runClock() {
-    if (this.clock && this.chess && !this.result && !this.pendingEnd && !this.holds.size) this.clock.resume();
+    if (this.clock && this.chess && !this.result && !this.pendingEnd && !this.takeback && !this.holds.size) this.clock.resume();
   }
 
   _startTick() {
@@ -757,7 +832,9 @@ export class GameController extends Emitter {
       const left = c.left(turn);
       if (left <= 0) {
         if (this.mode !== 'online' || this.local[turn]) { this._flag(turn, true); return; }
-        if (this.peerPresent && left <= -this.d.flagGraceMs) { this._flag(turn, true); return; }
+        // the opponent may still be inside their takeback window (their clock is frozen there)
+        const grace = this.d.flagGraceMs + (this._takebackOn() ? this.d.takebackMs : 0);
+        if (this.peerPresent && left <= -grace) { this._flag(turn, true); return; }
       } else if (this.local[turn] && left <= 10000) {
         const s = Math.ceil(left / 1000);
         if (s !== this.warnSec) { this.warnSec = s; this.sound('tick'); }
@@ -778,7 +855,7 @@ export class GameController extends Emitter {
   clockState() {
     const c = this.clock;
     if (!c || !this.chess) return null;
-    const turn = this.result ? null : this.chess.turn();
+    const turn = this.result ? null : this._turnColor();
     const low = (col) => turn === col && c.enabled && c.left(col) <= 10000;
     return {
       game: c.hasGame ? { w: Math.max(0, c.remaining('w')), b: Math.max(0, c.remaining('b')), total: c.gameMs } : null,
@@ -855,9 +932,15 @@ export class GameController extends Emitter {
     this._beginOnline(m, Array.isArray(m.moves) ? m.moves : [], m.clocks || null, m.result || null, true);
   }
 
+  /** Side whose clock is (or would be) running: during a takeback window still the mover. */
+  _turnColor() { return this.takeback ? this.takeback.mv.color : this.chess.turn(); }
+
+  /** Moves the opponent knows about (without a move still in its takeback window). */
+  _sentMoves() { return (this.takeback ? this.moves.slice(0, -1) : this.moves).map(uci); }
+
   _syncMsg() {
     return { t: 'sync', gameId: this.gameId, gameNo: this.gameNo, settings: this.settings, hostColor: this.hostColor,
-      moves: this.moves.map(uci), clocks: this.clock ? this.clock.values() : null, result: this.result };
+      moves: this._sentMoves(), clocks: this.clock ? this.clock.values() : null, result: this.result };
   }
 
   _requestSync() {
@@ -901,6 +984,15 @@ export class GameController extends Emitter {
   _onMsg(m) {
     if (!m || typeof m !== 'object' || this.mode !== 'online') return;
     if (m.t !== 'bye' && !this.peerPresent) this._onPeer(true); // a message proves presence
+    // The opponent's view of the game never includes a move in its takeback window: take it back
+    // before merging anything newer they send (normally impossible: it is not their turn).
+    if (this.takeback) {
+      const sent = this.moves.length - 1;
+      if ((m.t === 'move' && m.gameId === this.gameId && m.n >= sent) ||
+        (m.t === 'sync' && m.gameId && (m.gameId !== this.gameId || (Array.isArray(m.moves) && m.moves.length > sent)))) {
+        this._dropTakeback();
+      }
+    }
     switch (m.t) {
       case 'hello': {
         const n = cleanName(m.name);
@@ -1026,7 +1118,7 @@ export class GameController extends Emitter {
     storeSet(this.d.storage, ONLINE_KEY, {
       v: 1, code: this.meta.code || null, role: this.role, name: this.myName, oppName: this.oppName,
       gameId: this.gameId, gameNo: this.gameNo, hostColor: this.hostColor, settings: this.settings,
-      moves: this.moves.map(uci), clocks: this.clock.values(), result: this.result, t: this.d.wall(),
+      moves: this._sentMoves(), clocks: this.clock.values(), result: this.result, t: this.d.wall(),
     });
   }
 
@@ -1116,6 +1208,7 @@ export class GameController extends Emitter {
       material: c ? this._material('w') - this._material('b') : 0,
       inCheck: !!(c && c.inCheck()),
       thinking: this.thinking, hinting: this.hinting, busy: this.anims > 0,
+      takeback: this.takeback ? { ply: this.moves.length, left: Math.max(0, this.takeback.until - this.d.now()), total: this.d.takebackMs } : null,
       canUndo: this.canUndo(), undosLeft: this.undosLeft, canHint: this.canHint(), canDraw: this.canDraw(),
       drawPending: this.drawPending, drawIncoming: this.drawIncoming,
       peerPresent: this.peerPresent, peerLeft: this.peerLeft,

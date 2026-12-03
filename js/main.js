@@ -12,7 +12,7 @@ const store = {
   del(k) { try { if (LS) LS.removeItem(k); } catch { /* ignore */ } },
 };
 const K = { setupAI: 'sumichess.setup.ai', setupOnline: 'sumichess.setup.online', name: 'sumichess.name', view: 'sumichess.view', save: 'sumichess.save', online: 'sumichess.online' };
-const DEFAULTS = { level: 1, turnSec: 0, gameMin: 0, color: 'w' };
+const DEFAULTS = { level: 1, turnSec: 0, gameMin: 0, color: 'w', rollback: false };
 const CODE_RE = /^[2-9A-HJKMNP-Z]{5}$/;
 const normCode = (s) => String(s || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
 
@@ -719,6 +719,8 @@ const ACTIONS = {
   'room-retry': () => retryRoom(),
   hint: () => ctrl && ctrl.hint(),
   undo: () => ctrl && ctrl.undo(),
+  takeback: () => ctrl && ctrl.rollbackMove(),
+  'pass-turn': () => ctrl && ctrl.confirmMove(),
   draw: () => actDraw(),
   resign: () => actResign(),
   result: () => showOverSheet(),
@@ -812,6 +814,7 @@ async function runDebug(name) {
     case 'menu': await startAI(S, { moves: ITALIAN, noSave: true }); openMenu(); break;
     case 'resign': await startAI(S, { moves: ITALIAN, noSave: true }); actResign(); break;
     case 'online-game': await online(); break;
+    case 'takeback': await online((c) => { c.d.takebackMs = 600000; c.settings.rollback = true; c.tap('e2'); c.tap('e4'); }); break;
     case 'chat': await online((c) => { c._onMsg({ t: 'chat', id: 'd1', text: '¡Buena suerte!' }); c.sendChat('👍'); c._onMsg({ t: 'chat', id: 'd2', text: '😮' }); }); break;
     case 'chat-open': await online((c) => { c._onMsg({ t: 'chat', id: 'd1', text: '¡Hola! ¿Preparado?' }); c.sendChat('¡Buena suerte!'); }); openChat(); break;
     case 'draw': await online((c) => c._onMsg({ t: 'draw-offer', gameId: c.gameId })); break;
@@ -822,7 +825,7 @@ async function runDebug(name) {
   }
   return true;
 }
-const DEBUG_STATE = DEBUG && /^(home|setup-ai|setup-online|online|join|room|game|game-black|game-hard|gameover|promotion|menu|resign|online-game|chat|chat-open|draw|reconnect|reconnect-long|online-over)$/.test(DEBUG);
+const DEBUG_STATE = DEBUG && /^(home|setup-ai|setup-online|online|join|room|game|game-black|game-hard|gameover|promotion|menu|resign|online-game|takeback|chat|chat-open|draw|reconnect|reconnect-long|online-over)$/.test(DEBUG);
 
 // --- Boot
 function boot() {

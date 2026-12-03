@@ -103,7 +103,7 @@ test('GameClock: game + turn time from timestamps, pause/resume, flag', () => {
 });
 
 test('settings normalisation and help per level', () => {
-  assert.deepEqual(normalizeSettings({ level: '2', turnSec: '30', gameMin: 7, color: 'x' }), { level: 2, turnSec: 30, gameMin: 0, color: 'w' });
+  assert.deepEqual(normalizeSettings({ level: '2', turnSec: '30', gameMin: 7, color: 'x' }), { level: 2, turnSec: 30, gameMin: 0, color: 'w', rollback: false });
   assert.equal(helpFor(1, 'ai').undo, Infinity);
   assert.equal(helpFor(2, 'ai').undo, 3);
   assert.equal(helpFor(3, 'ai').undo, 0);
@@ -625,4 +625,74 @@ test('online: flag-fall announced, abandonment by bye, resign, end after long ab
     assert.equal(A.ctrl.result && A.ctrl.result.reason, 'disconnect');
     assert.equal(A.events('over')[0].outcome, 'loss');
   }
+});
+
+test('online: takeback window (rule "Retroceder") — roll back, pass the turn, timeout confirms', async () => {
+  assert.equal(normalizeSettings({}).rollback, false);
+  assert.equal(normalizeSettings({ rollback: true }).rollback, true);
+  assert.equal(normalizeSettings({ rollback: '0' }).rollback, false);
+  const pair = netPair();
+  const A = setup(), B = setup();
+  for (const X of [A, B]) X.ctrl.d.takebackMs = 600;
+  A.ctrl.startOnline(pair.a, { role: 'host', settings: { level: 1, color: 'w', gameMin: 5, rollback: true } });
+  B.ctrl.startOnline(pair.b, { role: 'guest' });
+  pair.connect();
+  await flush();
+  assert.equal(B.ctrl.settings.rollback, true, 'the guest adopts the rule');
+  // move, then roll back: nothing is sent, the position and my clock come back
+  const sent0 = pair.a.sent.filter((m) => m.t === 'move').length;
+  A.time.t += 1000;
+  await play(A.ctrl, 'e2', 'e4');
+  assert.ok(A.ctrl.state().takeback, 'window open');
+  assert.equal(A.ctrl.clock.running, false, 'my clock is frozen during the window');
+  const wLeft = A.ctrl.clock.remaining('w');
+  A.time.t += 2000;
+  assert.equal(A.ctrl.clock.remaining('w'), wLeft, 'the window costs no time');
+  assert.equal(A.ctrl.canDraw(), false);
+  assert.ok(A.ctrl.rollbackMove());
+  await flush();
+  assert.equal(A.ctrl.moves.length, 0);
+  assert.equal(A.ctrl.state().takeback, null);
+  assert.equal(A.ctrl.chess.turn(), 'w');
+  assert.equal(A.ctrl.clock.active, 'w');
+  assert.equal(pair.a.sent.filter((m) => m.t === 'move').length, sent0, 'nothing was sent');
+  assert.equal(B.ctrl.moves.length, 0);
+  // move again and pass the turn at once
+  await play(A.ctrl, 'd2', 'd4');
+  assert.ok(A.ctrl.confirmMove());
+  await flush();
+  assert.equal(A.ctrl.rollbackMove(), false, 'too late');
+  assert.equal(B.ctrl.moves.length, 1);
+  assert.equal(B.ctrl.moves[0].san, 'd4');
+  assert.equal(A.ctrl.clock.active, 'b');
+  // the guest's move: the window closes by itself
+  await play(B.ctrl, 'd7', 'd5');
+  assert.equal(A.ctrl.moves.length, 1, 'not sent yet');
+  await new Promise((r) => setTimeout(r, 700));
+  await flush();
+  assert.equal(A.ctrl.moves.length, 2);
+  assert.equal(B.ctrl.state().takeback, null);
+  // a sync (e.g. after a reconnection) never carries a move in its window
+  await play(A.ctrl, 'c2', 'c4');
+  assert.deepEqual(A.ctrl._syncMsg().moves, ['d2d4', 'd7d5']);
+  // resigning inside the window: the move is dropped, the opponent never sees it
+  A.ctrl.resign();
+  await flush();
+  assert.equal(A.ctrl.moves.length, 2);
+  assert.equal(B.ctrl.moves.length, 2);
+  assert.equal(B.ctrl.result.reason, 'resign');
+});
+
+test('online: without the rule, moves are sent at once', async () => {
+  const pair = netPair();
+  const A = setup(), B = setup();
+  A.ctrl.startOnline(pair.a, { role: 'host', settings: { color: 'w' } });
+  B.ctrl.startOnline(pair.b, { role: 'guest' });
+  pair.connect();
+  await flush();
+  await play(A.ctrl, 'e2', 'e4');
+  await flush();
+  assert.equal(A.ctrl.state().takeback, null);
+  assert.equal(A.ctrl.rollbackMove(), false);
+  assert.equal(B.ctrl.moves.length, 1);
 });

@@ -606,3 +606,25 @@ body[data-screen="game"] #toasts { top: calc(var(--sat) + 86px); }
   .chat-emotes { grid-template-columns: repeat(10, minmax(0, 1fr)); }
   .chat-log { max-height: 22vh; }
 }
+
+/* --- Takeback window (online rule "Retroceder"): floats at the bottom centre of the board. */
+.takeback {
+  position: absolute; left: 0; right: 0; bottom: 10px; width: fit-content; margin: 0 auto; z-index: 3;
+  display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  border-radius: 18px; background: rgba(27, 22, 19, 0.9); border: 1px solid var(--line);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); animation: drop 0.2s ease-out;
+}
+.takeback[hidden] { display: none; }
+.takeback-btns { display: flex; gap: 8px; }
+.takeback button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 48px; padding: 0 16px; border-radius: 14px; white-space: nowrap;
+  font: inherit; font-weight: 750; font-size: 1rem; cursor: pointer;
+}
+.takeback .ico { width: 20px; height: 20px; }
+.takeback .tb-undo { background: var(--gold); border: 1.5px solid var(--gold); color: var(--gold-ink); }
+.takeback .tb-undo:active { background: var(--gold-hi); }
+.takeback .tb-pass { background: transparent; border: 1.5px solid var(--line); color: var(--ivory); }
+.takeback .tb-pass:active { border-color: var(--ivory); }
+.takeback-time { height: 4px; border-radius: 2px; background: var(--wash); overflow: hidden; }
+.takeback-time i { display: block; height: 100%; background: var(--gold); transform-origin: left center; }

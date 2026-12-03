@@ -131,6 +131,14 @@
           <button class="opt" role="radio" data-val="random">Al azar</button>
         </div>
       </div>
+      <div class="field" role="radiogroup" aria-labelledby="lbl-rollback" id="field-rollback" hidden>
+        <h3 class="label" id="lbl-rollback">Retroceder jugada</h3>
+        <div class="opts opts-2" data-key="rollback">
+          <button class="opt" role="radio" data-val="1">Sí</button>
+          <button class="opt" role="radio" data-val="0">No</button>
+        </div>
+        <p class="help" id="rollback-help"></p>
+      </div>
       <div class="field" role="radiogroup" aria-labelledby="lbl-view">
         <h3 class="label" id="lbl-view">Tablero</h3>
         <div class="opts opts-2" data-key="view">
@@ -201,6 +209,13 @@
       </div>
       <div class="bubble opp" id="bubble-opp" aria-live="polite" hidden></div>
       <div class="bubble me" id="bubble-me" hidden></div>
+      <div class="takeback" id="takeback" role="group" aria-label="Retroceder la jugada" hidden>
+        <div class="takeback-btns">
+          <button type="button" class="tb-undo" data-act="takeback"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg>Retroceder</button>
+          <button type="button" class="tb-pass" data-act="pass-turn">Pasar turno</button>
+        </div>
+        <div class="takeback-time" aria-hidden="true"><i></i></div>
+      </div>
       <div class="board-ctl">
         <button type="button" class="view-btn" id="view-btn" hidden></button>
         <div class="zoom-ctl" id="zoom-ctl" hidden>

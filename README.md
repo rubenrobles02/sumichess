@@ -19,6 +19,9 @@ y sin cuentas.
 - Online entre dos personas con un código de sala de 5 letras o un enlace de invitación. El nivel
   solo cambia las ayudas.
 - Quien crea la sala elige si juega con blancas, con negras o al azar (en cada revancha se cambian).
+- Regla de sala "Retroceder jugada" (Sí / No): si está activada, tras cada jugada hay 3 segundos
+  para retrocederla o pasar el turno; la jugada no le llega al rival hasta entonces y el reloj se
+  para mientras.
 - Chat con el rival durante la partida: mensajes escritos, emotes y frases rápidas de ajedrez.
 - Antes de cada partida se elige el tiempo por turno y el tiempo total por jugador (o sin límite).
 - Se puede añadir a la pantalla de inicio del teléfono (PWA) y jugar contra la máquina sin conexión.

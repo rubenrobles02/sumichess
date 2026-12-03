@@ -24,7 +24,8 @@ export function settingsSummary(s) {
   const parts = [];
   if (s.turnSec) parts.push(`${fmtTurn(s.turnSec)} por turno`);
   if (s.gameMin) parts.push(`${s.gameMin} min por jugador`);
-  return `Nivel ${LEVEL[s.level] || 'Fácil'}, ${parts.length ? parts.join(' y ') : 'sin límite de tiempo'}.`;
+  const tb = s.rollback ? ' Se puede retroceder cada jugada.' : '';
+  return `Nivel ${LEVEL[s.level] || 'Fácil'}, ${parts.length ? parts.join(' y ') : 'sin límite de tiempo'}.${tb}`;
 }
 
 export function hostColorText(c) {
@@ -64,7 +65,15 @@ const LEVEL_HELP = {
   },
 };
 
+const ROLLBACK_HELP = {
+  1: 'Después de cada jugada tienes 3 segundos para retrocederla o pasar el turno. Tu reloj se para mientras. Vale para los dos.',
+  0: 'Las jugadas son definitivas en cuanto mueves.',
+};
+
 export function fillSetup(mode, s) {
+  $('#field-rollback').hidden = mode === 'ai';
+  s = { ...s, rollback: s.rollback ? '1' : '0' };
+  $('#rollback-help').textContent = ROLLBACK_HELP[s.rollback];
   $('#setup-title').textContent = mode === 'ai' ? 'Contra la máquina' : 'Reglas de la sala';
   $('#setup-lead').hidden = mode === 'ai';
   $('#lbl-color').textContent = mode === 'ai' ? 'Tus piezas' : 'Tus piezas (tu amigo lleva las otras)';
@@ -80,6 +89,7 @@ export function pickOpt(btn, mode) {
   const group = btn.closest('.opts');
   for (const b of group.querySelectorAll('.opt')) b.setAttribute('aria-checked', String(b === btn));
   if (group.dataset.key === 'level') $('#level-help').textContent = LEVEL_HELP[mode][btn.dataset.val] || '';
+  if (group.dataset.key === 'rollback') $('#rollback-help').textContent = ROLLBACK_HELP[btn.dataset.val] || '';
 }
 
 export function readSetup() {
@@ -88,7 +98,7 @@ export function readSetup() {
     const b = group.querySelector('.opt[aria-checked="true"]');
     if (b) s[group.dataset.key] = b.dataset.val;
   }
-  return { level: +s.level || 1, turnSec: +s.turnSec || 0, gameMin: +s.gameMin || 0, color: s.color || 'w' };
+  return { level: +s.level || 1, turnSec: +s.turnSec || 0, gameMin: +s.gameMin || 0, color: s.color || 'w', rollback: s.rollback === '1' };
 }
 
 // --- Online screens
@@ -302,9 +312,10 @@ function setText(el, txt) { if (el.textContent !== txt) el.textContent = txt; }
 
 function renderBar(el, color, st, isMe) {
   const ai = st.mode === 'ai';
-  const turnHere = st.active && st.turn === color;
+  const turnColor = st.takeback ? st.myColor : st.turn;     // takeback window: still my move
+  const turnHere = st.active && turnColor === color;
   el.classList.toggle('on', turnHere || !!(st.result && st.result.winner === color));
-  el.classList.toggle('check', turnHere && st.inCheck);
+  el.classList.toggle('check', turnHere && st.inCheck && !st.takeback);
   el.querySelector('.disc').className = `disc ${color}`;
   const name = isMe ? 'Tú' : (st.names[color] || (ai ? 'La máquina' : 'Tu amigo'));
   setText(el.querySelector('.name'), name);
@@ -314,7 +325,7 @@ function renderBar(el, color, st, isMe) {
     if (st.result.winner === color) txt = '¡Victoria!';
     else if (!st.result.winner) txt = 'Tablas';
   } else if (turnHere) {
-    if (isMe) txt = st.inCheck ? '¡Jaque a tu rey!' : 'Tu turno';
+    if (isMe) txt = st.takeback ? '¿Retrocedes?' : st.inCheck ? '¡Jaque a tu rey!' : 'Tu turno';
     else if (ai) { txt = 'Piensa la máquina…'; dots = true; }
     else txt = st.inCheck ? `Turno de ${name}, en jaque` : `Turno de ${name}`;
   } else {
@@ -366,6 +377,28 @@ export function renderGame(st) {
     label: online && st.rematch.me && !st.rematch.them ? 'Pedida' : 'Revancha',
   });
   renderMovesWide(st.sans);
+  renderTakeback(over ? null : st.takeback);
+}
+
+/** The takeback window over the board: "Retroceder" / "Pasar turno" and a bar that empties. */
+let takebackKey = '', takebackRaf = 0;
+function renderTakeback(tb) {
+  const el = $('#takeback');
+  const key = tb ? String(tb.ply) : '';
+  if (key === takebackKey) return;
+  takebackKey = key;
+  cancelAnimationFrame(takebackRaf);
+  el.hidden = !tb;
+  if (!tb) return;
+  // drawn frame by frame (a CSS animation would be cut to nothing by "reduce motion")
+  const bar = el.querySelector('.takeback-time i');
+  const end = performance.now() + Math.max(0, tb.left), total = tb.total || 1;
+  const step = () => {
+    const left = Math.max(0, end - performance.now());
+    bar.style.transform = `scaleX(${(left / total).toFixed(3)})`;
+    if (left > 0 && takebackKey === key) takebackRaf = requestAnimationFrame(step);
+  };
+  step();
 }
 
 function renderClock(el, color, cs) {
@@ -414,6 +447,7 @@ export function resetGame() {
   for (const id of ['a-hint', 'a-undo', 'a-draw', 'a-resign']) document.getElementById(id).disabled = true;
   movesKey = '';
   $('#moves-wide').innerHTML = '';
+  renderTakeback(null);
 }
 
 export function boardLoader(on, { text = 'Preparando el tablero…', error = false } = {}) {
